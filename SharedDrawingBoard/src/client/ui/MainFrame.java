@@ -54,17 +54,12 @@ public class MainFrame extends JFrame {
         toolBar.addSeparator();
 
         JButton undoButton = new JButton("실행 취소");
-        undoButton.addActionListener(e -> {
-            historyManager.undo();
-            canvasPanel.repaint();
-        });
+        // 서버에 요청만 보낸다. 화면은 서버가 결과(APPLY)를 보내올 때 다시 그려진다.
+        undoButton.addActionListener(e -> historyManager.undo());
         toolBar.add(undoButton);
 
         JButton redoButton = new JButton("다시 실행");
-        redoButton.addActionListener(e -> {
-            historyManager.redo();
-            canvasPanel.repaint();
-        });
+        redoButton.addActionListener(e -> historyManager.redo());
         toolBar.add(redoButton);
 
         return toolBar;

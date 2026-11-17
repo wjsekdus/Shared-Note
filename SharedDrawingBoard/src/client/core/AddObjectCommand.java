@@ -2,30 +2,29 @@ package client.core;
 
 import common.CanvasObject;
 import common.Command;
+import common.Operation;
 
 /**
  * 객체 추가 작업. 모든 기능이 공통으로 쓰는 명령이라 core에 둔다.
- * 같은 객체 인스턴스를 계속 들고 있으므로 Undo 후 Redo해도 객체 ID가 그대로 유지된다.
+ * 추가 작업에 객체 ID가 담겨 있으므로 Undo 후 Redo해도 모든 클라이언트에서 같은 ID로 다시 만들어진다.
  */
 public class AddObjectCommand implements Command {
 
-    private final ObjectManager objectManager;
-    private final CanvasObject object;
+    private final Operation operation;
+    private final Operation undoOperation;
 
-    public AddObjectCommand(ObjectManager objectManager, CanvasObject object) {
-        this.objectManager = objectManager;
-        this.object = object;
+    public AddObjectCommand(CanvasObject object) {
+        this.operation = Operation.add(object);
+        this.undoOperation = Operation.remove(object.getId());
     }
 
     @Override
-    public void execute() {
-        if (!objectManager.addObject(object)) {
-            throw new IllegalStateException("이미 존재하는 객체 ID입니다: " + object.getId());
-        }
+    public Operation getOperation() {
+        return operation;
     }
 
     @Override
-    public void undo() {
-        objectManager.removeObject(object.getId());
+    public Operation getUndoOperation() {
+        return undoOperation;
     }
 }

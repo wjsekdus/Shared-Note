@@ -11,22 +11,49 @@ import common.CanvasObject;
  */
 public class TestObject implements CanvasObject {
 
-    private final String id = UUID.randomUUID().toString();
+    /** 객체 종류 이름. TestFeature.getObjectType()도 이 값을 쓴다. */
+    public static final String TYPE = "test";
+
+    private final String id;
     private int x;
     private int y;
     private final int width;
     private final int height;
 
+    /** 새 객체를 만든다. ID는 여기서 한 번 정해진다. */
     public TestObject(int x, int y, int width, int height) {
+        this(UUID.randomUUID().toString(), x, y, width, height);
+    }
+
+    /** 서버에서 받은 ID로 같은 객체를 다시 만든다. */
+    TestObject(String id, int x, int y, int width, int height) {
+        this.id = id;
         this.x = x;
         this.y = y;
         this.width = width;
         this.height = height;
     }
 
+    /** encode() 결과("x,y,width,height")와 ID로 객체를 다시 만든다. */
+    static TestObject decode(String id, String data) {
+        String[] parts = data.split(",");
+        return new TestObject(id, Integer.parseInt(parts[0]), Integer.parseInt(parts[1]),
+                Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
+    }
+
     @Override
     public String getId() {
         return id;
+    }
+
+    @Override
+    public String getType() {
+        return TYPE;
+    }
+
+    @Override
+    public String encode() {
+        return x + "," + y + "," + width + "," + height;
     }
 
     @Override

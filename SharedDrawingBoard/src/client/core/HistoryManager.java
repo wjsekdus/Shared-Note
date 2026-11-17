@@ -1,48 +1,34 @@
 package client.core;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-
+import client.network.ServerConnection;
 import common.Command;
+import common.Message;
 
 /**
- * Command 기록을 관리하여 실행 취소(Undo)와 다시 실행(Redo)을 제공한다.
+ * 작업 실행과 공용 실행 취소/다시 실행 요청을 서버로 보낸다.
+ * Undo/Redo 스택은 서버(server.Server)에 하나만 있어, 누가 했든 가장 최근 작업부터 되돌린다.
+ * 실제 화면 반영은 서버가 모두에게 보낸 APPLY 메시지를 OperationApplier가 처리할 때 일어난다.
  */
 public class HistoryManager {
 
-    private final Deque<Command> undoStack = new ArrayDeque<>();
-    private final Deque<Command> redoStack = new ArrayDeque<>();
+    private final ServerConnection connection;
 
-    /**
-     * 명령을 실행하고 기록한다. 새 작업이 생기면 Redo 기록은 의미가 없어지므로 비운다.
-     * execute()가 예외를 던지면 기록하지 않고 예외를 그대로 호출한 쪽에 전달한다.
-     */
+    public HistoryManager(ServerConnection connection) {
+        this.connection = connection;
+    }
+
+    /** 새 작업을 서버에 보낸다. 서버가 공용 스택에 기록하고 Redo 기록을 비운 뒤 모두에게 전달한다. */
     public void executeCommand(Command command) {
-        command.execute();
-        undoStack.push(command);
-        redoStack.clear();
+        connection.send(Message.change(command.getOperation(), command.getUndoOperation()));
     }
 
-    /** 가장 최근 작업을 취소한다. 기록이 없으면 아무것도 하지 않는다. */
+    /** 공용 기록의 가장 최근 작업 취소를 요청한다. 기록이 없으면 서버가 무시한다. */
     public void undo() {
-        Command command = undoStack.peek();
-        if (command == null) {
-            return;
-        }
-        command.undo();
-        // undo()가 성공한 뒤에만 스택을 옮겨, 실패 시 기록이 사라지지 않게 한다.
-        undoStack.pop();
-        redoStack.push(command);
+        connection.send(Message.undo());
     }
 
-    /** 가장 최근에 취소한 작업을 다시 실행한다. 기록이 없으면 아무것도 하지 않는다. */
+    /** 가장 최근에 취소된 작업의 다시 실행을 요청한다. 기록이 없으면 서버가 무시한다. */
     public void redo() {
-        Command command = redoStack.peek();
-        if (command == null) {
-            return;
-        }
-        command.execute();
-        redoStack.pop();
-        undoStack.push(command);
+        connection.send(Message.redo());
     }
 }

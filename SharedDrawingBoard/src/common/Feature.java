@@ -12,4 +12,13 @@ public interface Feature {
 
     /** 이 기능이 사용할 도구를 새로 만들어 반환한다. */
     Tool createTool();
+
+    /** 이 기능이 만드는 객체의 종류 이름(CanvasObject.getType()). 객체를 만들지 않는 기능은 null. */
+    String getObjectType();
+
+    /**
+     * 서버에서 받은 ID와 데이터(CanvasObject.encode() 결과)로 객체를 다시 만든다.
+     * getObjectType()이 null인 기능에서는 호출되지 않는다.
+     */
+    CanvasObject decodeObject(String id, String data);
 }
