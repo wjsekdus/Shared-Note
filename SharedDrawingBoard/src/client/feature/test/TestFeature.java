@@ -1,7 +1,7 @@
 package client.feature.test;
 
 import client.core.HistoryManager;
-import client.core.ObjectManager;
+import common.CanvasObject;
 import common.Feature;
 import common.Tool;
 
@@ -10,12 +10,20 @@ import common.Tool;
  */
 public class TestFeature implements Feature {
 
-    private final ObjectManager objectManager;
     private final HistoryManager historyManager;
 
-    public TestFeature(ObjectManager objectManager, HistoryManager historyManager) {
-        this.objectManager = objectManager;
+    public TestFeature(HistoryManager historyManager) {
         this.historyManager = historyManager;
+    }
+
+    @Override
+    public String getObjectType() {
+        return TestObject.TYPE;
+    }
+
+    @Override
+    public CanvasObject decodeObject(String id, String data) {
+        return TestObject.decode(id, data);
     }
 
     @Override
@@ -25,6 +33,6 @@ public class TestFeature implements Feature {
 
     @Override
     public Tool createTool() {
-        return new TestTool(objectManager, historyManager);
+        return new TestTool(historyManager);
     }
 }
