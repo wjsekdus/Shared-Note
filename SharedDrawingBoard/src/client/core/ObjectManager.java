@@ -21,7 +21,7 @@ public class ObjectManager {
         if (object == null) {
             throw new IllegalArgumentException("object는 null일 수 없습니다.");
         }
-        if (getObjectById(object.getId()) != null) {
+        if (getObjectById(object.getId()) != null) {  // id 중복 방지
             return false;
         }
         objects.add(object);
@@ -35,7 +35,22 @@ public class ObjectManager {
     public boolean removeObject(String id) {
         return objects.removeIf(object -> object.getId().equals(id));
     }
-
+    /**
+     * 객체 수정
+     */
+    public boolean updateObject(CanvasObject object) {
+    	if (object == null) {
+            throw new IllegalArgumentException("object는 null일 수 없습니다.");
+        }
+        for (int i = 0; i < objects.size(); i++) {
+            if (objects.get(i).getId().equals(object.getId())) {  // id가 일치하면
+                objects.set(i, object);  // 리스트의 기존 객체를 새로운 객체로 교체
+                return true;
+            }
+        }
+        return false;
+    }
+    
     /** ID로 객체를 찾는다. 없으면 null. */
     public CanvasObject getObjectById(String id) {
         for (CanvasObject object : objects) {

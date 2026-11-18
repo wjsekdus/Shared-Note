@@ -3,95 +3,206 @@ package server;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+
 import common.Message;
 import common.Operation;
+/*
+ 클라이언트 접속(별도 스레드), 작업 처리, Undo/Redo 담당
+ 작업을 해석하지 않고 순서만 정해 그대로 전달
+*/
+public class Server extends JFrame {
+	private static final long serialVersionUID = 1L;
+    private final List<ClientHandler> clients = new ArrayList<>();  // 클라이언트
 
-/**
- * 공유 낙서장 서버. 모든 작업에 순서를 매겨 모든 클라이언트에 전달하고,
- * 공용 Undo/Redo 스택을 하나만 관리해 누가 했든 가장 최근 작업부터 되돌린다.
- * 실행: 이 클래스를 Run As > Java Application. 포트는 첫 번째 인자로 바꿀 수 있다(기본 Message.PORT).
- */
-public class Server {
+    private final List<Operation> appliedOperations = new ArrayList<>();  // 지금까지 실행된 모든 작업 기록
 
-    private final List<ClientHandler> clients = new ArrayList<>();
-    /** 지금까지 보낸 작업 전체. 나중에 접속한 클라이언트가 이것을 순서대로 반영해 같은 화면을 만든다. */
-    private final List<Operation> appliedOperations = new ArrayList<>();
-    /** CHANGE 메시지(작업 + 되돌릴 작업)를 그대로 쌓는다. */
-    private final Deque<Message> undoStack = new ArrayDeque<>();
-    private final Deque<Message> redoStack = new ArrayDeque<>();
+    private final Deque<Message> undoStack = new ArrayDeque<>();  // 공용 Undo 스택
+    private final Deque<Message> redoStack = new ArrayDeque<>();  // 공용 Redo 스택
 
-    public static void main(String[] args) throws IOException {
-        int port = args.length > 0 ? Integer.parseInt(args[0]) : Message.PORT;
-        new Server().run(port);
+    private JTextArea textArea;
+    private JTextField txtPortNumber;
+    private JButton btnServerStart;
+
+    private ServerSocket serverSocket;
+    private volatile boolean running = false;  // 실행 플래그
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {  // 메인 스레드에서 실행하지 않고, GUI 처리 전담 큐에 넣어 순서대로 안전하게 실행
+            Server server = new Server();  //서버 창 객체 생성
+            server.setVisible(true);  // 화면에 표시
+        });
     }
 
-    private void run(int port) throws IOException {
-        try (ServerSocket serverSocket = new ServerSocket(port)) {
-            System.out.println("서버 시작: 포트 " + port);
-            while (true) {
+    public Server() {
+        setTitle("Shared Drawing Server");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);  // 창 닫기 시 프로세스 종료하도록 설정
+        setBounds(100, 100, 338, 386);  // (x, y, w, h) <- 화면 왼쪽 상단 모서리 (0, 0)
+       
+        JPanel contentPane = new JPanel();
+        contentPane.setBorder(new EmptyBorder(5, 5, 5, 5));  // (위, 왼쪽, 아래, 오른쪽) -> 테두리에 5픽셀씩 안쪽 여백
+        setContentPane(contentPane);
+        contentPane.setLayout(null);  // 절대 배치
+
+        JScrollPane scrollPane = new JScrollPane();
+        scrollPane.setBounds(12, 10, 300, 244);
+        contentPane.add(scrollPane);
+
+        textArea = new JTextArea();
+        textArea.setEditable(false);
+        scrollPane.setViewportView(textArea);
+
+        JLabel lblNewLabel = new JLabel("Port Number");
+        lblNewLabel.setBounds(12, 264, 87, 26);
+        contentPane.add(lblNewLabel);
+
+        txtPortNumber = new JTextField();
+        txtPortNumber.setHorizontalAlignment(SwingConstants.CENTER);
+        txtPortNumber.setText("5000");
+        txtPortNumber.setBounds(111, 264, 199, 26);
+        contentPane.add(txtPortNumber);
+        txtPortNumber.setColumns(10);
+
+        btnServerStart = new JButton("Server Start");
+        btnServerStart.setBounds(12, 300, 300, 35);
+        contentPane.add(btnServerStart);
+
+        btnServerStart.addActionListener(e -> startServer());
+    }
+
+    // 서버 시작
+    private void startServer() {
+        try {
+            int port = Integer.parseInt(txtPortNumber.getText());  // 포트 번호
+
+            serverSocket = new ServerSocket(port);  // 서버 소켓
+            running = true;  // 실행 플래그
+
+            AppendText("Server Running... Port: " + port);
+
+            btnServerStart.setText("Server Running...");
+            btnServerStart.setEnabled(false);
+            txtPortNumber.setEnabled(false);
+
+            // 클라이언트 접속 대기 스레드
+            Thread acceptThread = new Thread(
+                this::acceptClients, "Server-Accept"
+            );
+            acceptThread.start();
+            
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "올바른 포트 번호를 입력하세요.");
+            
+        } catch (IOException e) {
+            AppendText("Server Start Failed: " + e.getMessage());
+            JOptionPane.showMessageDialog(this, "서버 시작 실패");
+        }
+    }
+
+    // 클라이언트 접속 대기
+    private void acceptClients() {
+        while (running) {  // 실행 플래그
+            try {
                 Socket socket = serverSocket.accept();
-                System.out.println("접속: " + socket.getRemoteSocketAddress());
-                new Thread(new ClientHandler(socket, this), "client-" + socket.getPort()).start();
+
+                AppendText("Client Connected: "
+                        + socket.getRemoteSocketAddress());  // 상대방의 IP 주소와 포트 번호 반환
+
+                ClientHandler client = new ClientHandler(socket, this);
+                new Thread(client,
+                        "client-" + socket.getPort()).start();  // ClientHandler 스레드 생성 및 시작
+
+            } catch (SocketException e) {
+                if (running) {
+                    AppendText("Server Socket Error: " + e.getMessage());
+                }
+                break;
+
+            } catch (IOException e) {
+                AppendText("Connection Error: " + e.getMessage());
             }
         }
     }
 
-    /** 새 클라이언트에게 지금까지의 작업을 먼저 보낸 뒤 전달 대상에 추가한다. */
+    // 새 클라이언트 추가 (server.ClientHandler.run()에서 사용)
     synchronized void addClient(ClientHandler client) {
-        for (Operation operation : appliedOperations) {
-            client.send(Message.apply(operation));
+
+        for (Operation operation : appliedOperations) {  // 기존 작업 기록을 새 클라이언트에 전달
+            client.send(Message.apply(operation));  // APPLY 프로토콜 전송
         }
-        clients.add(client);
-    }
 
+        clients.add(client);  // 목록에 추가
+        AppendText("A new client joined the server! Total: " + clients.size());
+    }
+    
+    // 클라이언트 삭제
     synchronized void removeClient(ClientHandler client) {
-        clients.remove(client);
+        clients.remove(client);  // 목록에 삭제
+        AppendText("The client left the server... Total: " + clients.size());
     }
 
-    /**
-     * 클라이언트 메시지를 처리한다. synchronized이므로 여러 클라이언트의 메시지가
-     * 동시에 와도 하나씩 처리되고, 모든 클라이언트가 같은 순서로 작업을 받는다.
-     */
+    // 메시지 처리
     synchronized void handle(Message message) {
-        switch (message.getType()) {
+
+        switch (message.getType()) {  // 프로토콜
             case CHANGE -> {
-                if (message.getOperation() == null || message.getUndoOperation() == null) {
+                if (message.getOperation() == null
+                        || message.getUndoOperation() == null) {
                     return;
                 }
+
                 undoStack.push(message);
                 redoStack.clear();
                 broadcast(message.getOperation());
             }
+
             case UNDO -> {
                 Message change = undoStack.poll();
+
                 if (change != null) {
                     redoStack.push(change);
                     broadcast(change.getUndoOperation());
                 }
             }
+
             case REDO -> {
                 Message change = redoStack.poll();
+
                 if (change != null) {
                     undoStack.push(change);
                     broadcast(change.getOperation());
                 }
             }
+
             default -> {
-                // APPLY는 서버가 보내는 메시지이므로 클라이언트가 보내면 무시한다.
+                // APPLY는 서버가 보내는 메시지이므로 무시
             }
         }
     }
 
+    // 모든 클라이언트에 작업 전달
     private void broadcast(Operation operation) {
         appliedOperations.add(operation);
+
         Message message = Message.apply(operation);
+
         for (ClientHandler client : clients) {
             client.send(message);
         }
+    }
+
+    // 로그 출력
+    private void AppendText(String str) {
+        SwingUtilities.invokeLater(() -> {
+            textArea.append(str + "\n");
+            textArea.setCaretPosition(textArea.getDocument().getLength());
+        });
     }
 }
