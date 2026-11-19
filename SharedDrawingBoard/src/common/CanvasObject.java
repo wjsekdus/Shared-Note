@@ -12,6 +12,15 @@ public interface CanvasObject {
     /** 객체의 고유 ID. 객체가 존재하는 동안 항상 같은 값을 반환해야 한다. */
     String getId();
 
+    /** 객체 종류 이름. 이 객체를 다시 만드는 Feature.getObjectType()과 같은 값이어야 한다. */
+    String getType();
+
+    /**
+     * 네트워크 전송용으로 ID를 뺀 객체 데이터를 문자열로 만든다.
+     * Feature.decodeObject(id, data)가 이 문자열로 같은 객체를 다시 만들 수 있어야 한다.
+     */
+    String encode();
+
     /** 객체 스스로 자신을 화면에 그린다. */
     void draw(Graphics2D g);
 
