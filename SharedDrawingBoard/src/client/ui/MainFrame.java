@@ -4,7 +4,9 @@ import java.awt.BorderLayout;
 
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
+import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
 
@@ -23,6 +25,8 @@ public class MainFrame extends JFrame {
     private final ToolManager toolManager;
     private final HistoryManager historyManager;
     private final CanvasPanel canvasPanel;
+    /** 창 아래쪽 설정 영역. 선택한 기능의 설정 패널을 담고, 설정이 없는 기능이면 숨긴다. */
+    private final JPanel optionsArea = new JPanel(new BorderLayout());
 
     public MainFrame(FeatureRegistry featureRegistry, ObjectManager objectManager,
                      ToolManager toolManager, HistoryManager historyManager) {
@@ -37,6 +41,20 @@ public class MainFrame extends JFrame {
 
         add(createToolBar(featureRegistry), BorderLayout.NORTH);
         add(canvasPanel, BorderLayout.CENTER);
+        optionsArea.setVisible(false);
+        add(optionsArea, BorderLayout.SOUTH);
+    }
+
+    /** 선택한 기능의 설정 패널을 아래쪽에 보여 준다. */
+    private void showOptions(Feature feature) {
+        JComponent options = feature.getOptionsPanel();
+        optionsArea.removeAll();
+        if (options != null) {
+            optionsArea.add(options, BorderLayout.CENTER);
+        }
+        optionsArea.setVisible(options != null);
+        optionsArea.revalidate();
+        optionsArea.repaint();
     }
 
     private JToolBar createToolBar(FeatureRegistry featureRegistry) {
@@ -46,7 +64,10 @@ public class MainFrame extends JFrame {
         ButtonGroup toolGroup = new ButtonGroup();
         for (Feature feature : featureRegistry.getFeatures()) {
             JToggleButton toolButton = new JToggleButton(feature.getName());
-            toolButton.addActionListener(e -> toolManager.setCurrentTool(feature.createTool()));
+            toolButton.addActionListener(e -> {
+                toolManager.setCurrentTool(feature.createTool());
+                showOptions(feature);
+            });
             toolGroup.add(toolButton);
             toolBar.add(toolButton);
         }

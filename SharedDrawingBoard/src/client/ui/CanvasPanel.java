@@ -77,6 +77,14 @@ public class CanvasPanel extends JPanel {
             // 리소스 정리
             g2.dispose();
         }
+        // 현재 도구의 임시 모습(예: 펜으로 그리는 중인 선)을 객체들 위에 그린다.
+        Tool tool = toolManager.getCurrentTool();
+        if (tool != null) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            tool.drawPreview(g2);
+            g2.dispose();
+        }
         // 테스트 확인용: 현재 ObjectManager에 저장된 객체 수
         g.setColor(Color.GRAY);
         g.drawString("객체 수: " + objects.size(), 10, getHeight() - 10);
