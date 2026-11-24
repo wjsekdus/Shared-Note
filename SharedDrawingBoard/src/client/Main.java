@@ -56,19 +56,26 @@ public class Main {
 
         // 서버 메시지 수신
         connection.startReceiving(message -> {
+
             switch (message.getType()) {
+
                 case APPLY -> {
                     operationApplier.apply(message.getOperation());
                     frame.repaint();
                 }
+
                 case JOIN -> {
-                    System.out.println(message.getUserName() + "님이 입장했습니다.");
+                    frame.addParticipant(message.getUserName());
                 }
+
                 case LEAVE -> {
-                    System.out.println(message.getUserName() + "님이 퇴장했습니다.");
+                    frame.removeParticipant(message.getUserName());
                 }
-                default -> {}
+
+                default -> {
+                }
             }
+
         }, () -> {
             JOptionPane.showMessageDialog(frame,
                     "서버와 연결이 끊어졌습니다.",
