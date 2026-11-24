@@ -6,7 +6,9 @@ import java.net.SocketException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -21,7 +23,7 @@ public class Server extends JFrame {
 	private static final long serialVersionUID = 1L;
     private final List<ClientHandler> clients = new ArrayList<>();  // 클라이언트
 
-    private final List<Operation> appliedOperations = new ArrayList<>();  // 지금까지 실행된 모든 작업 기록
+    private final Map<String, Operation> currentObjects = new LinkedHashMap<>();  // 지금까지 실행된 모든 작업 기록
 
     private final Deque<Message> undoStack = new ArrayDeque<>();  // 공용 Undo 스택
     private final Deque<Message> redoStack = new ArrayDeque<>();  // 공용 Redo 스택
@@ -139,10 +141,11 @@ public class Server extends JFrame {
             client.send(Message.join(existing.getUserName()));
         }
         
-        for (Operation operation : appliedOperations) {  // 기존 작업 기록을 새 클라이언트에 전달
+        // 현재 캔버스에 존재하는 객체들을 새 클라이언트에게 전달
+        for (Operation operation : currentObjects.values()) {
             client.send(Message.apply(operation));  // APPLY 프로토콜 전송
         }
-
+        
         clients.add(client);  // 목록에 추가
         
         // 모든 클라이언트에게 새 사용자 접속 알림
@@ -206,7 +209,16 @@ public class Server extends JFrame {
 
     // 모든 클라이언트에 작업 전달
     private void broadcast(Operation operation) {
-    	appliedOperations.add(operation);
+    	 // 서버의 현재 객체 상태 갱신
+        switch (operation.getKind()) {
+            case ADD, UPDATE ->
+                currentObjects.put(operation.getObjectId(), operation.toSnapshot());
+
+            case REMOVE ->
+                currentObjects.remove(operation.getObjectId());
+        }
+        
+        // 모든 클라이언트에 작업 전달
         Message message = Message.apply(operation);
         for (ClientHandler client : clients) {
             client.send(message);
