@@ -33,6 +33,7 @@ public class MainFrame extends JFrame {
     /** 창 아래쪽 설정 영역. 선택한 기능의 설정 패널을 담고, 설정이 없는 기능이면 숨긴다. */
     private final JPanel optionsArea = new JPanel(new BorderLayout());
 
+    private TitledBorder participantBorder;
     // 접속자 목록
     private final DefaultListModel<String> participantModel = new DefaultListModel<>();
     private final JList<String> participantList = new JList<>(participantModel);
@@ -61,7 +62,8 @@ public class MainFrame extends JFrame {
     private JPanel createParticipantPanel() {
         JPanel panel = new JPanel(new BorderLayout());
 
-        panel.setBorder(new TitledBorder("참여자"));
+        participantBorder = new TitledBorder("참여자 (0)");
+        panel.setBorder(participantBorder);
         panel.setPreferredSize(new Dimension(160, 0));
 
         participantList.setFocusable(false);
@@ -70,14 +72,23 @@ public class MainFrame extends JFrame {
         return panel;
     }
     // 참여자 추가
-    public void addParticipant(String userName) {
-        if (!participantModel.contains(userName)) {
-            participantModel.addElement(userName);
+    public void addParticipant(String nickname) {
+        if (!participantModel.contains(nickname)) {
+            participantModel.addElement(nickname);
+            updateParticipantCount();
         }
     }
     // 참여자 삭제
-    public void removeParticipant(String userName) {
-        participantModel.removeElement(userName);
+    public void removeParticipant(String nickname) {
+        if (participantModel.removeElement(nickname)) {
+            updateParticipantCount();
+        }
+    }
+    // 참여자 수 업데이트
+    private void updateParticipantCount() {
+        participantBorder.setTitle("참여자 (" + participantModel.getSize() + ")");
+        revalidate();
+        repaint();
     }
     
     /** 선택한 기능의 설정 패널을 아래쪽에 보여 준다. */
