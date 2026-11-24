@@ -3,16 +3,21 @@ package client.ui;
 import java.awt.Color;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.Point;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.swing.JPanel;
 
 import client.core.ObjectManager;
 import client.core.ToolManager;
+import client.network.ServerConnection;
 import common.CanvasObject;
+import common.Message;
 import common.Tool;
 
 /**
@@ -23,10 +28,16 @@ public class CanvasPanel extends JPanel {
 
     private final ObjectManager objectManager;
     private final ToolManager toolManager;
-
-    public CanvasPanel(ObjectManager objectManager, ToolManager toolManager) {
+    
+    private final ServerConnection connection;
+    // 사용자 이름을 기준으로 다른 사용자의 커서 좌표 저장
+    private final Map<String, Point> remoteCursors = new HashMap<>();
+    
+    public CanvasPanel(ObjectManager objectManager, ToolManager toolManager, ServerConnection connection) {
         this.objectManager = objectManager;
         this.toolManager = toolManager;
+        this.connection = connection;
+        
         setBackground(Color.WHITE);
 
         MouseAdapter mouseHandler = new MouseAdapter() {
@@ -46,6 +57,12 @@ public class CanvasPanel extends JPanel {
                     tool.mouseDragged(e);
                     repaint();
                 }
+                sendCursorPosition(e);
+            }
+            
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                sendCursorPosition(e);
             }
 
             @Override
@@ -88,5 +105,50 @@ public class CanvasPanel extends JPanel {
         // 테스트 확인용: 현재 ObjectManager에 저장된 객체 수
         g.setColor(Color.GRAY);
         g.drawString("객체 수: " + objects.size(), 10, getHeight() - 10);
+        
+        // 다른 사용자들의 커서 그리기
+        for (Map.Entry<String, Point> entry : remoteCursors.entrySet()) {
+            String userName = entry.getKey();
+            Point point = entry.getValue();
+
+            Graphics2D g2 = (Graphics2D) g.create();
+
+            // 사용자 이름에 따라 커서 색상 결정
+            Color cursorColor = Color.getHSBColor(
+                (userName.hashCode() & 0x7fffffff) % 360 / 360f,
+                0.8f,
+                0.8f
+            );
+
+            g2.setColor(cursorColor);
+
+            // 커서 위치에 원 표시
+            g2.fillOval(point.x - 5, point.y - 5, 10, 10);
+
+            // 커서 테두리
+            g2.setColor(Color.BLACK);
+            g2.drawOval(point.x - 5, point.y - 5, 10, 10);
+
+            // 커서 옆에 사용자 이름 표시
+            g2.setColor(cursorColor);
+            g2.drawString(userName, point.x + 10, point.y - 10);
+
+            g2.dispose();
+        }
+    }
+    
+    // 커서 좌표 전송
+    private void sendCursorPosition(MouseEvent e) {
+        connection.send(Message.cursorMove(e.getX(), e.getY()));
+    }
+    // 다른 사용자 커서 위치 갱신
+    public void updateRemoteCursor(String userName, int x, int y) {
+        remoteCursors.put(userName, new Point(x, y));
+        repaint();
+    }
+    // 사용자 커서 제거
+    public void removeRemoteCursor(String userName) {
+        remoteCursors.remove(userName);
+        repaint();
     }
 }

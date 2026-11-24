@@ -51,7 +51,8 @@ class ClientHandler implements Runnable {
 
             // 일반 메시지 수신
             while (true) {
-                server.handle((Message) in.readObject());
+                Message message = (Message) in.readObject();
+                server.handle(message, this);
             }
             
         } catch (IOException | ClassNotFoundException | ClassCastException e) {

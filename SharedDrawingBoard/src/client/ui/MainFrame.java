@@ -14,6 +14,7 @@ import client.core.FeatureRegistry;
 import client.core.HistoryManager;
 import client.core.ObjectManager;
 import client.core.ToolManager;
+import client.network.ServerConnection;
 import common.Feature;
 
 import javax.swing.DefaultListModel;
@@ -38,13 +39,14 @@ public class MainFrame extends JFrame {
     private final DefaultListModel<String> participantModel = new DefaultListModel<>();
     private final JList<String> participantList = new JList<>(participantModel);
     
+    
     public MainFrame(FeatureRegistry featureRegistry, ObjectManager objectManager,
-                     ToolManager toolManager, HistoryManager historyManager) {
+                     ToolManager toolManager, HistoryManager historyManager, ServerConnection connection) {
         super("공유 낙서장");
         this.toolManager = toolManager;
         this.historyManager = historyManager;
-        this.canvasPanel = new CanvasPanel(objectManager, toolManager);
-
+        this.canvasPanel = new CanvasPanel(objectManager, toolManager, connection);
+        
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1200, 800);
         setLocationRelativeTo(null);
@@ -91,6 +93,14 @@ public class MainFrame extends JFrame {
         repaint();
     }
     
+    // 다른 사용자의 커서 위치 갱신
+    public void updateRemoteCursor(String userName, int x, int y) {
+        canvasPanel.updateRemoteCursor(userName, x, y);
+    }
+    // 사용자가 퇴장했을 때 커서 제거
+    public void removeRemoteCursor(String userName) {
+        canvasPanel.removeRemoteCursor(userName);
+    }
     /** 선택한 기능의 설정 패널을 아래쪽에 보여 준다. */
     private void showOptions(Feature feature) {
         JComponent options = feature.getOptionsPanel();

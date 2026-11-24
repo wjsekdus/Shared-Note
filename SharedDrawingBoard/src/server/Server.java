@@ -149,7 +149,9 @@ public class Server extends JFrame {
         clients.add(client);  // 목록에 추가
         
         // 모든 클라이언트에게 새 사용자 접속 알림
-        broadcastUser(Message.join(userName));
+        for (ClientHandler existing : clients) {
+        	existing.send(Message.join(userName));
+        }
         AppendText(userName + " joined! Total: " + clients.size());
     }
     
@@ -158,15 +160,16 @@ public class Server extends JFrame {
         // 실제 목록에 등록되어 있었던 경우에만
         if (clients.remove(client)) {
             // 나머지 클라이언트에게 퇴장 알림
-            broadcastUser(Message.leave(client.getUserName()));
-
+            for (ClientHandler existing : clients) {
+            	existing.send(Message.leave(client.getUserName()));
+            }
             AppendText(client.getUserName()
                     + " left. Total: " + clients.size());
         }
     }
 
     // 메시지 처리
-    synchronized void handle(Message message) {
+    synchronized void handle(Message message, ClientHandler sender) {
 
         switch (message.getType()) {  // 프로토콜
             case CHANGE -> {
@@ -201,8 +204,23 @@ public class Server extends JFrame {
                 }
             }
 
+            case CURSOR_MOVE -> {
+                if (message == null || sender == null) {
+                    return;
+                }
+                String userName = sender.getUserName();
+
+                Message cursorMessage = Message.cursorApply(userName, message.getX(), message.getY());
+
+                // 발신자를 제외한 모든 클라이언트에게 전달
+                for (ClientHandler client : clients) {
+                    if (client != sender) {
+                        client.send(cursorMessage);
+                    }
+                }
+            }
             default -> {
-                // APPLY는 서버가 보내는 메시지이므로 무시
+                
             }
         }
     }
@@ -225,12 +243,6 @@ public class Server extends JFrame {
         }
     }
     
-    // 사용자 접속 및 퇴장 알림 전송
-    private void broadcastUser(Message message) {
-        for (ClientHandler client : clients) {
-            client.send(message);
-        }
-    }
     // 로그 출력
     private void AppendText(String str) {
         SwingUtilities.invokeLater(() -> {
