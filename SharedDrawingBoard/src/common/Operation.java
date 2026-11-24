@@ -50,6 +50,11 @@ public final class Operation implements Serializable {
     	return new Operation(Kind.UPDATE, object.getId(), object.getType(), object.encode());
     }
     
+    // 현재 객체 상태를 SYNC용 ADD 작업으로 변환
+    public Operation toSnapshot() {
+        return new Operation(Kind.ADD, objectId, objectType, data);
+    }
+    
     public Kind getKind() {
         return kind;
     }
