@@ -18,47 +18,82 @@ public final class Message implements Serializable {  // 해당 클래스의 객
                     + "common.Operation;common.Operation$Kind;"
                     + "java.lang.Enum;java.lang.String;!*");
     
-    public enum Type { JOIN, CHANGE, UNDO, REDO, APPLY, LEAVE }  // 프로토콜 종류
+    public enum Type {  // 프로토콜 종류
+        JOIN, CHANGE, UNDO, REDO, APPLY, LEAVE,
+        CURSOR_MOVE, CURSOR_APPLY
+    }
 
     private final Type type;
     private final Operation operation;  //CHANGE: 실행할 작업, APPLY: 반영할 작업
     private final Operation undoOperation;  // CHANGE: 실행 취소할 때 반영할 작업
     private final String userName;  // JOIN: 새 참가자 이름, LEAVE: 떠날 참가자 이름
     
-    private Message(Type type, Operation operation, Operation undoOperation, String userName) {
+    private final int x;
+    private final int y;
+    
+    private Message(Type type, String userName) {  // JOIN, LEAVE
+        this.type = type;
+        this.userName = userName;
+        this.operation = null;
+        this.undoOperation = null;
+        this.x = 0;
+        this.y = 0;
+    }
+    private Message(Type type, Operation operation, Operation undoOperation) {  //CHANGE, APPLY, UNDO, REDO
         this.type = type;
         this.operation = operation;
         this.undoOperation = undoOperation;
-        this.userName = userName;
+        this.userName = null;
+        this.x = 0;
+        this.y = 0;
     }
+    private Message(Type type, String userName, int x, int y) {  // CURSOR
+        this.type = type;
+        this.userName = userName;
+        this.x = x;
+        this.y = y;
+        this.operation = null;
+        this.undoOperation = null;
+    }
+    
     // CHANGE 메시지
     public static Message change(Operation operation, Operation undoOperation) {
         if (operation == null || undoOperation == null) {
             throw new IllegalArgumentException("작업과 실행 취소 작업은 null일 수 없습니다.");
         }
-        return new Message(Type.CHANGE, operation, undoOperation, null);
+        return new Message(Type.CHANGE, operation, undoOperation);
     }
     // UNDO 메시지
     public static Message undo() {
-        return new Message(Type.UNDO, null, null, null);
+        return new Message(Type.UNDO, null, null);
     }
     // REDO 메시지
     public static Message redo() {
-        return new Message(Type.REDO, null, null, null);
+        return new Message(Type.REDO, null, null);
     }
     // APPLY 메시지
     public static Message apply(Operation operation) {
-        return new Message(Type.APPLY, operation, null, null);
+        return new Message(Type.APPLY, operation, null);
     }
+    
     // JOIN 메시지
     public static Message join(String userName) {
-        return new Message(Type.JOIN, null, null, userName);
+        return new Message(Type.JOIN, userName);
     }
     // LEAVE 메시지
     public static Message leave(String userName) {
-        return new Message(Type.LEAVE, null, null, userName);
+        return new Message(Type.LEAVE, userName);
     }
     
+    // CURSOR_MOVE 메시지
+    public static Message cursorMove(int x, int y) {
+        return new Message(Type.CURSOR_MOVE, null, x, y);
+    }
+    
+    // CURSOR_APPLY 메시지
+    public static Message cursorApply(String userName, int x, int y) {
+        return new Message(Type.CURSOR_APPLY, userName, x, y);
+    }
     public Type getType() {
         return type;
     }
@@ -72,5 +107,11 @@ public final class Message implements Serializable {  // 해당 클래스의 객
     }
     public String getUserName() {
         return userName;
+    }
+    public int getX() {
+        return x;
+    }
+    public int getY() {
+        return y;
     }
 }

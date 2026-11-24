@@ -48,7 +48,8 @@ public class Main {
             featureRegistry,
             objectManager,
             toolManager,
-            historyManager
+            historyManager,
+            connection
         );
 
         // 임시로 창 제목에 닉네임 표시
@@ -70,6 +71,15 @@ public class Main {
 
                 case LEAVE -> {
                     frame.removeParticipant(message.getUserName());
+                    frame.removeRemoteCursor(message.getUserName());
+                }
+
+                case CURSOR_APPLY -> {
+                    frame.updateRemoteCursor(
+                        message.getUserName(),
+                        message.getX(),
+                        message.getY()
+                    );
                 }
 
                 default -> {
