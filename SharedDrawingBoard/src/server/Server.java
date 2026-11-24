@@ -1,5 +1,4 @@
 package server;
-
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -65,7 +64,7 @@ public class Server extends JFrame {
 
         txtPortNumber = new JTextField();
         txtPortNumber.setHorizontalAlignment(SwingConstants.CENTER);
-        txtPortNumber.setText("5000");
+        txtPortNumber.setText(Message.PORT);
         txtPortNumber.setBounds(111, 264, 199, 26);
         contentPane.add(txtPortNumber);
         txtPortNumber.setColumns(10);

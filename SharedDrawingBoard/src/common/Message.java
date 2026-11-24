@@ -10,7 +10,7 @@ import java.io.Serializable;
  */
 public final class Message implements Serializable {  // 해당 클래스의 객체를 바이트로 변환(직렬화)하고, 객체로 복원(역직렬화)할 수 있도록 허용
     private static final long serialVersionUID = 1L;
-    public static final int PORT = 5000;  // 서버 기본 포트 번호
+    public static final String PORT = "5000";  // 서버 기본 포트 번호
     // 역직렬화 허용 목록. 상대가 보낸 바이트로 아무 클래스나 만들어지지 않도록. 
     // ObjectInputStream 보안 대책.(client.network.serverConnection)
     public static final ObjectInputFilter INPUT_FILTER =
