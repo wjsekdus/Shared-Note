@@ -80,7 +80,9 @@ public class Server extends JFrame {
     private void startServer() {
         try {
             int port = Integer.parseInt(txtPortNumber.getText());  // 포트 번호
-
+            if (port < 49152 || port > 65535) {
+                throw new NumberFormatException();
+            }
             serverSocket = new ServerSocket(port);  // 서버 소켓
             running = true;  // 실행 플래그
 
@@ -97,7 +99,7 @@ public class Server extends JFrame {
             acceptThread.start();
             
         } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this, "올바른 포트 번호를 입력하세요.");
+            JOptionPane.showMessageDialog(this, "포트 번호는 49152~65535 사이의 숫자로 입력해주세요.");
             
         } catch (IOException e) {
             AppendText("Server Start Failed: " + e.getMessage());
@@ -131,20 +133,33 @@ public class Server extends JFrame {
     }
 
     // 새 클라이언트 추가 (server.ClientHandler.run()에서 사용)
-    synchronized void addClient(ClientHandler client) {
-
+    synchronized void addClient(ClientHandler client, String userName) {
+        // 새 클라이언트에게 기존 접속자 목록 전달
+        for (ClientHandler existing : clients) {
+            client.send(Message.join(existing.getUserName()));
+        }
+        
         for (Operation operation : appliedOperations) {  // 기존 작업 기록을 새 클라이언트에 전달
             client.send(Message.apply(operation));  // APPLY 프로토콜 전송
         }
 
         clients.add(client);  // 목록에 추가
-        AppendText("A new client joined the server! Total: " + clients.size());
+        
+        // 모든 클라이언트에게 새 사용자 접속 알림
+        broadcastUser(Message.join(userName));
+        AppendText(userName + " joined! Total: " + clients.size());
     }
     
     // 클라이언트 삭제
     synchronized void removeClient(ClientHandler client) {
-        clients.remove(client);  // 목록에 삭제
-        AppendText("The client left the server... Total: " + clients.size());
+        // 실제 목록에 등록되어 있었던 경우에만
+        if (clients.remove(client)) {
+            // 나머지 클라이언트에게 퇴장 알림
+            broadcastUser(Message.leave(client.getUserName()));
+
+            AppendText(client.getUserName()
+                    + " left. Total: " + clients.size());
+        }
     }
 
     // 메시지 처리
@@ -159,6 +174,7 @@ public class Server extends JFrame {
 
                 undoStack.push(message);
                 redoStack.clear();
+                
                 broadcast(message.getOperation());
             }
 
@@ -167,6 +183,7 @@ public class Server extends JFrame {
 
                 if (change != null) {
                     redoStack.push(change);
+                    
                     broadcast(change.getUndoOperation());
                 }
             }
@@ -176,6 +193,7 @@ public class Server extends JFrame {
 
                 if (change != null) {
                     undoStack.push(change);
+                    
                     broadcast(change.getOperation());
                 }
             }
@@ -188,15 +206,19 @@ public class Server extends JFrame {
 
     // 모든 클라이언트에 작업 전달
     private void broadcast(Operation operation) {
-        appliedOperations.add(operation);
-
+    	appliedOperations.add(operation);
         Message message = Message.apply(operation);
-
         for (ClientHandler client : clients) {
             client.send(message);
         }
     }
-
+    
+    // 사용자 접속 및 퇴장 알림 전송
+    private void broadcastUser(Message message) {
+        for (ClientHandler client : clients) {
+            client.send(message);
+        }
+    }
     // 로그 출력
     private void AppendText(String str) {
         SwingUtilities.invokeLater(() -> {

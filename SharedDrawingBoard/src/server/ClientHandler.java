@@ -18,6 +18,11 @@ class ClientHandler implements Runnable {
     private ObjectOutputStream out;
     private ObjectInputStream in;
     
+    private String userName;
+    String getUserName() {
+        return userName;
+    }
+    
     ClientHandler(Socket socket, Server server) {
         this.socket = socket;
         this.server = server;
@@ -32,12 +37,23 @@ class ClientHandler implements Runnable {
             in = new ObjectInputStream(socket.getInputStream());  // 입력 객체 스트림
             in.setObjectInputFilter(Message.INPUT_FILTER);
 
-            server.addClient(this);  // 서버에 클라이언트 추가
-            
-            // 메시지 수신
-            while (true) {
-                server.handle((Message) in.readObject());  // 수신 메시지 처리
+            // 첫 메시지는 JOIN
+            Message firstMessage = (Message) in.readObject();
+            if (firstMessage.getType() != Message.Type.JOIN
+                    || firstMessage.getUserName() == null
+                    || firstMessage.getUserName().isBlank()) {
+                return;
             }
+
+            userName = firstMessage.getUserName();
+
+            server.addClient(this, userName);
+
+            // 일반 메시지 수신
+            while (true) {
+                server.handle((Message) in.readObject());
+            }
+            
         } catch (IOException | ClassNotFoundException | ClassCastException e) {
         	// IOException	연결 종료, 데이터 수신 오류 등
         	// ClassNotFoundException	수신한 객체의 클래스를 찾을 수 없음

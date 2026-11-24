@@ -13,6 +13,7 @@ import client.feature.drawing.PenFeature;
 import client.feature.test.TestFeature;
 import client.network.ServerConnection;
 import client.ui.MainFrame;
+import common.Message;
 
 public class Main {
 
@@ -26,9 +27,10 @@ public class Main {
     }
 
     // 서버 연결 성공 후 클라이언트 실행
-    private static void startClient(
-            String nickname, ServerConnection connection) {
-
+    private static void startClient(String userName, ServerConnection connection) {
+    	// 서버에 사용자 접속 알림
+    	connection.send(Message.join(userName));
+    	
         // 프로젝트 관리자 생성
         ObjectManager objectManager = new ObjectManager();
         ToolManager toolManager = new ToolManager();
@@ -50,24 +52,30 @@ public class Main {
         );
 
         // 임시로 창 제목에 닉네임 표시
-        frame.setTitle("공유 낙서장 - " + nickname);
+        frame.setTitle("공유 낙서장 - " + userName);
 
         // 서버 메시지 수신
-        connection.startReceiving(operation -> {
-            operationApplier.apply(operation);
-            frame.repaint();
-
+        connection.startReceiving(message -> {
+            switch (message.getType()) {
+                case APPLY -> {
+                    operationApplier.apply(message.getOperation());
+                    frame.repaint();
+                }
+                case JOIN -> {
+                    System.out.println(message.getUserName() + "님이 입장했습니다.");
+                }
+                case LEAVE -> {
+                    System.out.println(message.getUserName() + "님이 퇴장했습니다.");
+                }
+                default -> {}
+            }
         }, () -> {
-            JOptionPane.showMessageDialog(
-                frame,
-                "서버와 연결이 끊어졌습니다. 프로그램을 종료합니다.",
-                "연결 끊김",
-                JOptionPane.WARNING_MESSAGE
-            );
-
+            JOptionPane.showMessageDialog(frame,
+                    "서버와 연결이 끊어졌습니다.",
+                    "연결 끊김",
+                    JOptionPane.WARNING_MESSAGE);
             System.exit(0);
         });
-
         frame.setVisible(true);
     }
 }
