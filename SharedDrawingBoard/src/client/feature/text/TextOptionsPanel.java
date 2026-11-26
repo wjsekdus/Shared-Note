@@ -101,6 +101,8 @@ public class TextOptionsPanel extends JPanel {
         });
         // 숫자 자릿수가 바뀔 때 옆 요소가 밀리지 않도록 가장 긴 값 기준으로 폭을 고정한다.
         opacityLabel.setPreferredSize(new JLabel("100%").getPreferredSize());
+        // 기본 폭(200px)이면 설정 한 줄이 창 폭(1200px)을 넘어 끝부분이 잘리므로 줄인다.
+        opacitySlider.setPreferredSize(new java.awt.Dimension(120, opacitySlider.getPreferredSize().height));
         add(opacitySlider);
         add(opacityLabel);
 
