@@ -49,7 +49,7 @@ public class TextObject implements CanvasObject {
 
     /** encode() 결과("색ARGB,크기,글꼴스타일,x,y,Base64글자")와 ID로 텍스트를 다시 만든다. */
     static TextObject decode(String id, String data) {
-        String[] parts = data.split(",");
+        String[] parts = data.split(",",-1);
         // 두 번째 인자 true: 투명도(알파)까지 함께 읽는다.
         Color color = new Color(Integer.parseInt(parts[0]), true);
         int size = Integer.parseInt(parts[1]);

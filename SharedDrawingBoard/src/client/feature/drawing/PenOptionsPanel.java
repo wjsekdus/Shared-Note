@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import javax.swing.BorderFactory;
+import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -26,37 +27,46 @@ import javax.swing.UIManager;
 import javax.swing.colorchooser.AbstractColorChooserPanel;
 
 /**
- * 펜을 선택하면 창 아래쪽에 나타나는 설정 영역. 그리기/지우개 모드, 색상, 굵기를 고른다.
+ * 펜을 선택하면 창 아래쪽에 나타나는 설정 영역. 두 줄로 되어 있다.
+ * 윗줄: 모드 (그리기, 형광펜, 분무기, 직선, 사각형, 원, 삼각형, 지우개)
+ * 아랫줄: 색상, 굵기
  * PenTool은 마우스를 누를 때마다 여기서 현재 값을 읽는다.
  */
 public class PenOptionsPanel extends JPanel {
 
     private static final Color[] PRESET_COLORS = {
-            Color.BLACK, Color.RED, Color.BLUE, new Color(0, 150, 0), Color.ORANGE };
-    private static final String[] PRESET_NAMES = { "검정", "빨강", "파랑", "초록", "주황" };
+            Color.BLACK, Color.RED, Color.BLUE, new Color(0, 150, 0), Color.ORANGE, Color.YELLOW };
+    private static final String[] PRESET_NAMES = { "검정", "빨강", "파랑", "초록", "주황", "노랑" };
 
     private final JSlider widthSlider = new JSlider(1, 20, 3);
     private final JLabel widthLabel = new JLabel();
     private final JLabel currentColorLabel = new JLabel("현재 색");
     private final ButtonGroup colorGroup = new ButtonGroup();
-    private final JToggleButton eraserButton = new JToggleButton("지우개");
     /** 지우개 모드에서는 쓰지 않는 색상·굵기 설정. */
     private final List<JComponent> drawingControls = new ArrayList<>();
     private Color color = Color.BLACK;
+    private PenMode mode = PenMode.DRAW;
 
     public PenOptionsPanel() {
-        super(new FlowLayout(FlowLayout.LEFT));
+        setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
+        JPanel modeRow = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JPanel settingRow = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        add(modeRow);
+        add(settingRow);
 
-        add(new JLabel("모드:"));
-        JToggleButton drawButton = new JToggleButton("그리기", true);
+        modeRow.add(new JLabel("모드:"));
         ButtonGroup modeGroup = new ButtonGroup();
-        for (JToggleButton button : new JToggleButton[] { drawButton, eraserButton }) {
-            button.addActionListener(e -> updateDrawingControls());
+        for (PenMode m : PenMode.values()) {
+            JToggleButton button = new JToggleButton(m.label, m == mode);
+            button.addActionListener(e -> {
+                mode = m;
+                updateDrawingControls();
+            });
             modeGroup.add(button);
-            add(button);
+            modeRow.add(button);
         }
 
-        add(new JLabel("   색상:"));
+        settingRow.add(new JLabel("색상:"));
         for (int i = 0; i < PRESET_COLORS.length; i++) {
             Color preset = PRESET_COLORS[i];
             JToggleButton button = new JToggleButton(swatch(preset));
@@ -64,7 +74,7 @@ public class PenOptionsPanel extends JPanel {
             button.setSelected(i == 0);
             button.addActionListener(e -> setColor(preset));
             colorGroup.add(button);
-            add(button);
+            settingRow.add(button);
             drawingControls.add(button);
         }
 
@@ -77,15 +87,15 @@ public class PenOptionsPanel extends JPanel {
                 setColor(chosen);
             }
         });
-        add(customButton);
-        add(currentColorLabel);
+        settingRow.add(customButton);
+        settingRow.add(currentColorLabel);
 
-        add(new JLabel("   굵기:"));
+        settingRow.add(new JLabel("   굵기:"));
         widthSlider.addChangeListener(e -> updateWidthLabel());
         // 숫자 자릿수가 바뀔 때 글자가 잘리거나 옆 요소가 밀리지 않도록 가장 긴 값 기준으로 폭을 고정한다.
         widthLabel.setPreferredSize(new JLabel(widthSlider.getMaximum() + "px").getPreferredSize());
-        add(widthSlider);
-        add(widthLabel);
+        settingRow.add(widthSlider);
+        settingRow.add(widthLabel);
         drawingControls.add(customButton);
         drawingControls.add(currentColorLabel);
         drawingControls.add(widthSlider);
@@ -95,9 +105,9 @@ public class PenOptionsPanel extends JPanel {
         updateWidthLabel();
     }
 
-    /** 지우개 모드이면 true. 마우스 아래 펜 선만 통째로 지운다. */
-    public boolean isEraserMode() {
-        return eraserButton.isSelected();
+    /** 현재 모드. 지우개(ERASER)는 마우스 아래 펜 선·도형만 통째로 지운다. */
+    public PenMode getMode() {
+        return mode;
     }
 
     public Color getColor() {
@@ -163,7 +173,7 @@ public class PenOptionsPanel extends JPanel {
     }
 
     private void updateDrawingControls() {
-        boolean drawing = !isEraserMode();
+        boolean drawing = mode != PenMode.ERASER;
         for (JComponent control : drawingControls) {
             control.setEnabled(drawing);
         }
