@@ -18,7 +18,7 @@ import common.Tool;
 /**
  * 그리기 모드: 누른 순간부터 뗄 때까지의 마우스 경로를 선 하나로 만든다.
  * 드래그 중 점은 이 도구 안에만 모아 미리보기로 그리고, 놓는 순간 AddObjectCommand 하나로 서버에 보낸다.
- * 지우개 모드: 마우스가 지나가는 자리의 객체(선, 표 등 종류 무관)를 RemoveObjectCommand로 지운다.
+ * 지우개 모드: 마우스가 지나가는 자리의 펜 선(StrokeObject)만 RemoveObjectCommand로 통째로 지운다.
  * 모드는 누르는 순간 설정 영역에서 읽는다.
  */
 public class PenTool implements Tool {
@@ -98,15 +98,16 @@ public class PenTool implements Tool {
     }
 
     /**
-     * (x, y)에서 맨 위에 그려진 객체 하나만 지운다.
-     * 맨 위 객체가 이미 삭제 요청한 객체라면, 서버 반영 전에 그 아래 객체(예: 선 아래의 표)까지
+     * (x, y)에서 맨 위에 그려진 펜 선 하나만 지운다. 텍스트·표 같은 다른 종류의 객체는 건너뛰고
+     * 지우지 않는다 (각 기능의 지우개가 자기 객체만 지운다).
+     * 맨 위 선이 이미 삭제 요청한 선이라면, 서버 반영 전에 그 아래 선까지
      * 지워지지 않도록 아무것도 하지 않는다.
      */
     private void eraseAt(int x, int y) {
         List<CanvasObject> objects = objectManager.getObjects();
         for (int i = objects.size() - 1; i >= 0; i--) {
             CanvasObject object = objects.get(i);
-            if (object.contains(x, y)) {
+            if (object instanceof StrokeObject && object.contains(x, y)) {
                 if (erasedIds.add(object.getId())) {
                     historyManager.executeCommand(new RemoveObjectCommand(object));
                 }

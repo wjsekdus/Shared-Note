@@ -39,6 +39,8 @@ public class CanvasPanel extends JPanel {
         this.connection = connection;
         
         setBackground(Color.WHITE);
+        // 도구가 올리는 입력칸(예: 텍스트 입력)을 클릭한 좌표에 그대로 두기 위해 자동 배치를 끈다.
+        setLayout(null);
 
         MouseAdapter mouseHandler = new MouseAdapter() {
             @Override

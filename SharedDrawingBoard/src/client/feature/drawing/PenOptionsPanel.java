@@ -95,7 +95,7 @@ public class PenOptionsPanel extends JPanel {
         updateWidthLabel();
     }
 
-    /** 지우개 모드이면 true. 마우스 아래 객체를 종류에 상관없이 통째로 지운다. */
+    /** 지우개 모드이면 true. 마우스 아래 펜 선만 통째로 지운다. */
     public boolean isEraserMode() {
         return eraserButton.isSelected();
     }
