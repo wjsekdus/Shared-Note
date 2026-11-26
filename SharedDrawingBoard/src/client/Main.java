@@ -11,6 +11,7 @@ import client.core.OperationApplier;
 import client.core.ToolManager;
 import client.feature.drawing.PenFeature;
 import client.feature.test.TestFeature;
+import client.feature.text.TextFeature;
 import client.network.ServerConnection;
 import client.ui.MainFrame;
 import common.Message;
@@ -40,6 +41,7 @@ public class Main {
         // 기능 등록
         featureRegistry.register(new TestFeature(historyManager));
         featureRegistry.register(new PenFeature(historyManager, objectManager));
+        featureRegistry.register(new TextFeature(historyManager, objectManager));
 
         OperationApplier operationApplier =
             new OperationApplier(objectManager, featureRegistry);
