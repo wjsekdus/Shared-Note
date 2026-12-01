@@ -1,5 +1,4 @@
 package client;
-import java.io.IOException;
 import java.util.concurrent.ExecutionException;
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -117,22 +116,59 @@ public class ClientLoginFrame extends JFrame {
         btnConnect.setText("Connecting...");
 
         // 서버 연결은 별도 스레드에서 실행
-        SwingWorker<ServerConnection, Void> worker =
+        // 서버 연결 및 닉네임 중복 확인
+        SwingWorker<LoginResult, Void> worker =
             new SwingWorker<>() {
 
             @Override
-            protected ServerConnection doInBackground() throws IOException {
-                return new ServerConnection(host, port);
+            protected LoginResult doInBackground() throws Exception {
+                ServerConnection connection = new ServerConnection(host, port);
+
+                try {
+                    // 서버에 닉네임 전송
+                    connection.send(Message.join(nickname));
+
+                    // 서버의 응답 대기
+                    Message response = connection.receive();
+
+                    // 승인 여부 확인
+                    boolean accepted =
+                        response.getType() == Message.Type.JOIN_ACCEPTED;
+
+                    if (!accepted) {
+                        connection.close();
+                    }
+
+                    return new LoginResult(connection, accepted);
+
+                } catch (Exception e) {
+                    connection.close();
+                    throw e;
+                }
             }
 
             @Override
             protected void done() {
                 try {
-                    ServerConnection connection = get();
+                    LoginResult result = get();
 
-                    // 연결 성공
-                    dispose();
-                    listener.onConnected(nickname, connection);
+                    if (result.accepted) {
+                        // 닉네임 사용 가능
+                        dispose();
+                        listener.onConnected(nickname, result.connection);
+
+                    } else {
+                        // 닉네임 중복
+                        JOptionPane.showMessageDialog(
+                            ClientLoginFrame.this,
+                            "이미 사용 중인 닉네임입니다.",
+                            "접속 실패",
+                            JOptionPane.WARNING_MESSAGE
+                        );
+
+                        btnConnect.setEnabled(true);
+                        btnConnect.setText("Connect");
+                    }
 
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -159,5 +195,15 @@ public class ClientLoginFrame extends JFrame {
 
         btnConnect.setEnabled(true);
         btnConnect.setText("Connect");
+    }
+    
+    private static class LoginResult {
+        ServerConnection connection;
+        boolean accepted;
+
+        LoginResult(ServerConnection connection, boolean accepted) {
+            this.connection = connection;
+            this.accepted = accepted;
+        }
     }
 }

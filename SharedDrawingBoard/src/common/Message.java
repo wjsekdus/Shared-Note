@@ -18,8 +18,9 @@ public final class Message implements Serializable {  // 해당 클래스의 객
                     + "common.Operation;common.Operation$Kind;"
                     + "java.lang.Enum;java.lang.String;!*");
     
-    public enum Type {  // 프로토콜 종류
-        JOIN, CHANGE, UNDO, REDO, APPLY, LEAVE,
+    public enum Type {
+        JOIN, JOIN_ACCEPTED, JOIN_REJECTED,
+        CHANGE, UNDO, REDO, APPLY, LEAVE,
         CURSOR_MOVE, CURSOR_APPLY
     }
 
@@ -94,6 +95,17 @@ public final class Message implements Serializable {  // 해당 클래스의 객
     public static Message cursorApply(String userName, int x, int y) {
         return new Message(Type.CURSOR_APPLY, userName, x, y);
     }
+    
+    // 닉네임 사용 가능
+    public static Message joinAccepted() {
+        return new Message(Type.JOIN_ACCEPTED, (String) null);
+    }
+
+    // 닉네임 중복
+    public static Message joinRejected() {
+        return new Message(Type.JOIN_REJECTED, (String) null);
+    }
+    
     public Type getType() {
         return type;
     }

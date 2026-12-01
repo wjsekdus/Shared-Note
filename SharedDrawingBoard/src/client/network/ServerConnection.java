@@ -47,15 +47,21 @@ public class ServerConnection {
         }
     }
     
+    // 메시지 하나 수신
+    public Message receive() throws IOException, ClassNotFoundException {
+        try {
+            return (Message) in.readObject();
+        } catch (ClassCastException e) {
+            throw new IOException("잘못된 메시지 형식입니다.", e);
+        }
+    }
+    
     // 서버 메시지 수신 스레드
-                        //Operation operation = message.getOperation();  // 작업 추출
-                        //SwingUtilities.invokeLater(() -> onApply.accept(operation));  // Swing의 EDT에서 실행하도록 예약
-                    
     public void startReceiving(Consumer<Message> onMessage, Runnable onDisconnected) {  // 받음(함수)--> Operation 타입 수정, 끊김 시 동작
         Thread receiver = new Thread(() -> { // 스레드 생성
             try {  // 스레드 작업 내용
                 while (true) {
-                    Message message = (Message) in.readObject();  // 객체 수신 대기
+                    Message message = receive();;  // 객체 수신 대기
                     // 메시지 전체를 EDT에서 처리--> 수정( APPLY 타입 확인x )
                     SwingUtilities.invokeLater(() -> onMessage.accept(message));
                 }
@@ -68,5 +74,13 @@ public class ServerConnection {
 
         receiver.setDaemon(true);  // 모든 일반 스레드가 종료되면 자동으로 함께 종료(백그라운드)
         receiver.start();  // 스레드 시작
+    }
+    
+    public void close() {
+        try {
+            socket.close();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
     }
 }
