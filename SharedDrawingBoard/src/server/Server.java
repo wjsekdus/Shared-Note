@@ -233,6 +233,25 @@ public class Server extends JFrame {
                     }
                 }
             }
+            case CHAT -> {
+                if (sender == null
+                        || message.getChatText() == null
+                        || message.getChatText().isBlank()) {
+                    return;
+                }
+
+                // 실제 발신자의 닉네임 사용
+                Message chatMessage = Message.chat(
+                    sender.getUserName(),
+                    message.getChatText().trim(),
+                    null
+                );
+
+                // 모든 클라이언트에게 채팅 전달
+                for (ClientHandler client : clients) {
+                    client.send(chatMessage);
+                }
+            }
             default -> {
                 
             }

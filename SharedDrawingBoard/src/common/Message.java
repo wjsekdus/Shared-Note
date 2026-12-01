@@ -21,7 +21,8 @@ public final class Message implements Serializable {  // 해당 클래스의 객
     public enum Type {
         JOIN, JOIN_ACCEPTED, JOIN_REJECTED,
         CHANGE, UNDO, REDO, APPLY, LEAVE,
-        CURSOR_MOVE, CURSOR_APPLY
+        CURSOR_MOVE, CURSOR_APPLY,
+        CHAT
     }
 
     private final Type type;
@@ -32,31 +33,53 @@ public final class Message implements Serializable {  // 해당 클래스의 객
     private final int x;
     private final int y;
     
+    private final String chatText;
+    private final String targetName;
+    
     private Message(Type type, String userName) {  // JOIN, LEAVE
         this.type = type;
         this.userName = userName;
+        
         this.operation = null;
         this.undoOperation = null;
         this.x = 0;
         this.y = 0;
+        this.chatText = null;
+        this.targetName = null;
     }
     private Message(Type type, Operation operation, Operation undoOperation) {  //CHANGE, APPLY, UNDO, REDO
         this.type = type;
         this.operation = operation;
         this.undoOperation = undoOperation;
+        
         this.userName = null;
         this.x = 0;
         this.y = 0;
+        this.chatText = null;
+        this.targetName = null;
     }
     private Message(Type type, String userName, int x, int y) {  // CURSOR
         this.type = type;
         this.userName = userName;
         this.x = x;
         this.y = y;
+        
         this.operation = null;
         this.undoOperation = null;
+        this.chatText = null;
+        this.targetName = null;
     }
-    
+    private Message(Type type, String userName, String chatText, String targetName) {  // CHAT
+        this.type = type;
+        this.userName = userName;
+        this.chatText = chatText;
+        this.targetName = targetName;
+        
+        this.operation = null;
+        this.undoOperation = null; 
+        this.x = 0;
+        this.y = 0;
+    }
     // CHANGE 메시지
     public static Message change(Operation operation, Operation undoOperation) {
         if (operation == null || undoOperation == null) {
@@ -106,6 +129,11 @@ public final class Message implements Serializable {  // 해당 클래스의 객
         return new Message(Type.JOIN_REJECTED, (String) null);
     }
     
+    // CHAT 메시지
+    public static Message chat(String userName, String chatText, String targetName) {
+        return new Message(Type.CHAT, userName, chatText, targetName);
+    }
+    
     public Type getType() {
         return type;
     }
@@ -125,5 +153,11 @@ public final class Message implements Serializable {  // 해당 클래스의 객
     }
     public int getY() {
         return y;
+    }
+    public String getChatText() {
+        return chatText;
+    }
+    public String getTargetName() {
+        return targetName;
     }
 }

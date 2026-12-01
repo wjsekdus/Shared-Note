@@ -79,7 +79,12 @@ public class Main {
                         message.getY()
                     );
                 }
-
+                case CHAT -> {
+                	frame.addChatMessage(
+                	    message.getUserName(),
+                	    message.getChatText()
+                	);
+                }
                 default -> {
                 }
             }
