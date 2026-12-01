@@ -14,7 +14,6 @@ import client.feature.test.TestFeature;
 import client.feature.text.TextFeature;
 import client.network.ServerConnection;
 import client.ui.MainFrame;
-import common.Message;
 
 public class Main {
 
@@ -29,9 +28,6 @@ public class Main {
 
     // 서버 연결 성공 후 클라이언트 실행
     private static void startClient(String userName, ServerConnection connection) {
-    	// 서버에 사용자 접속 알림
-    	connection.send(Message.join(userName));
-    	
         // 프로젝트 관리자 생성
         ObjectManager objectManager = new ObjectManager();
         ToolManager toolManager = new ToolManager();

@@ -47,7 +47,9 @@ class ClientHandler implements Runnable {
 
             userName = firstMessage.getUserName();
 
-            server.addClient(this, userName);
+            if (!server.addClient(this, userName)) {
+                return;
+            }
 
             // 일반 메시지 수신
             while (true) {

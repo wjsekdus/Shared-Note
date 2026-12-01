@@ -135,24 +135,38 @@ public class Server extends JFrame {
     }
 
     // 새 클라이언트 추가 (server.ClientHandler.run()에서 사용)
-    synchronized void addClient(ClientHandler client, String userName) {
+    synchronized boolean addClient(ClientHandler client, String userName) {
+    	// 닉네임 중복 검사
+        for (ClientHandler existing : clients) {
+            if (existing.getUserName().equalsIgnoreCase(userName)) {
+                client.send(Message.joinRejected());
+                return false;
+            }
+        }
+
+        // 접속 승인
+        client.send(Message.joinAccepted());
+
         // 새 클라이언트에게 기존 접속자 목록 전달
         for (ClientHandler existing : clients) {
             client.send(Message.join(existing.getUserName()));
         }
-        
-        // 현재 캔버스에 존재하는 객체들을 새 클라이언트에게 전달
+
+        // 현재 캔버스 객체 전달
         for (Operation operation : currentObjects.values()) {
-            client.send(Message.apply(operation));  // APPLY 프로토콜 전송
+            client.send(Message.apply(operation));
         }
-        
-        clients.add(client);  // 목록에 추가
-        
+
+        clients.add(client);
+
         // 모든 클라이언트에게 새 사용자 접속 알림
         for (ClientHandler existing : clients) {
-        	existing.send(Message.join(userName));
+            existing.send(Message.join(userName));
         }
+
         AppendText(userName + " joined! Total: " + clients.size());
+
+        return true;
     }
     
     // 클라이언트 삭제
