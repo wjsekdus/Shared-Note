@@ -10,24 +10,52 @@ import java.io.Serializable;
  */
 public final class Message implements Serializable {  // 해당 클래스의 객체를 바이트로 변환(직렬화)하고, 객체로 복원(역직렬화)할 수 있도록 허용
     private static final long serialVersionUID = 1L;
-    public static final int PORT = 5000;  // 서버 기본 포트 번호
+    public static final String PORT = "50000";  // 서버 기본 포트 번호
     // 역직렬화 허용 목록. 상대가 보낸 바이트로 아무 클래스나 만들어지지 않도록. 
     // ObjectInputStream 보안 대책.(client.network.serverConnection)
     public static final ObjectInputFilter INPUT_FILTER =
             ObjectInputFilter.Config.createFilter("common.Message;common.Message$Type;"
-                    + "common.Operation;common.Operation$Kind;java.lang.Enum;!*");
-
-    public enum Type { CHANGE, UNDO, REDO, APPLY }  // 프로토콜 종류
+                    + "common.Operation;common.Operation$Kind;"
+                    + "java.lang.Enum;java.lang.String;!*");
+    
+    public enum Type {  // 프로토콜 종류
+        JOIN, CHANGE, UNDO, REDO, APPLY, LEAVE,
+        CURSOR_MOVE, CURSOR_APPLY
+    }
 
     private final Type type;
     private final Operation operation;  //CHANGE: 실행할 작업, APPLY: 반영할 작업
     private final Operation undoOperation;  // CHANGE: 실행 취소할 때 반영할 작업
-
-    private Message(Type type, Operation operation, Operation undoOperation) {
+    private final String userName;  // JOIN: 새 참가자 이름, LEAVE: 떠날 참가자 이름
+    
+    private final int x;
+    private final int y;
+    
+    private Message(Type type, String userName) {  // JOIN, LEAVE
+        this.type = type;
+        this.userName = userName;
+        this.operation = null;
+        this.undoOperation = null;
+        this.x = 0;
+        this.y = 0;
+    }
+    private Message(Type type, Operation operation, Operation undoOperation) {  //CHANGE, APPLY, UNDO, REDO
         this.type = type;
         this.operation = operation;
         this.undoOperation = undoOperation;
+        this.userName = null;
+        this.x = 0;
+        this.y = 0;
     }
+    private Message(Type type, String userName, int x, int y) {  // CURSOR
+        this.type = type;
+        this.userName = userName;
+        this.x = x;
+        this.y = y;
+        this.operation = null;
+        this.undoOperation = null;
+    }
+    
     // CHANGE 메시지
     public static Message change(Operation operation, Operation undoOperation) {
         if (operation == null || undoOperation == null) {
@@ -47,7 +75,25 @@ public final class Message implements Serializable {  // 해당 클래스의 객
     public static Message apply(Operation operation) {
         return new Message(Type.APPLY, operation, null);
     }
-
+    
+    // JOIN 메시지
+    public static Message join(String userName) {
+        return new Message(Type.JOIN, userName);
+    }
+    // LEAVE 메시지
+    public static Message leave(String userName) {
+        return new Message(Type.LEAVE, userName);
+    }
+    
+    // CURSOR_MOVE 메시지
+    public static Message cursorMove(int x, int y) {
+        return new Message(Type.CURSOR_MOVE, null, x, y);
+    }
+    
+    // CURSOR_APPLY 메시지
+    public static Message cursorApply(String userName, int x, int y) {
+        return new Message(Type.CURSOR_APPLY, userName, x, y);
+    }
     public Type getType() {
         return type;
     }
@@ -58,5 +104,14 @@ public final class Message implements Serializable {  // 해당 클래스의 객
 
     public Operation getUndoOperation() {
         return undoOperation;
+    }
+    public String getUserName() {
+        return userName;
+    }
+    public int getX() {
+        return x;
+    }
+    public int getY() {
+        return y;
     }
 }

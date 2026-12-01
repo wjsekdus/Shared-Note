@@ -10,8 +10,8 @@ import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
 import common.Message;
-import common.Operation;
-
+//import common.Operation;
+//import java.util.function.Consumer;
 /*
  서버와 통신 담당. 서버로 메시지 송신, 서버 메시지 수신(별도 스레드)
  */
@@ -47,21 +47,25 @@ public class ServerConnection {
         }
     }
     
-    // 수신 스레드
-    public void startReceiving(Consumer<Operation> onApply, Runnable onDisconnected) {  // 받음(함수), 끊김 시 동작
-        Thread receiver = new Thread(() -> {  // 스레드 생성
+    // 서버 메시지 수신 스레드
+                        //Operation operation = message.getOperation();  // 작업 추출
+                        //SwingUtilities.invokeLater(() -> onApply.accept(operation));  // Swing의 EDT에서 실행하도록 예약
+                    
+    public void startReceiving(Consumer<Message> onMessage, Runnable onDisconnected) {  // 받음(함수)--> Operation 타입 수정, 끊김 시 동작
+        Thread receiver = new Thread(() -> { // 스레드 생성
             try {  // 스레드 작업 내용
                 while (true) {
                     Message message = (Message) in.readObject();  // 객체 수신 대기
-                    if (message.getType() == Message.Type.APPLY) {  // 프로토콜 종류 확인
-                        Operation operation = message.getOperation();  // 작업 추출
-                        SwingUtilities.invokeLater(() -> onApply.accept(operation));  // Swing의 EDT에서 실행하도록 예약
-                    }
+                    // 메시지 전체를 EDT에서 처리--> 수정( APPLY 타입 확인x )
+                    SwingUtilities.invokeLater(() -> onMessage.accept(message));
                 }
+
             } catch (IOException | ClassNotFoundException e) {
                 SwingUtilities.invokeLater(onDisconnected);
             }
+
         }, "server-receiver");
+
         receiver.setDaemon(true);  // 모든 일반 스레드가 종료되면 자동으로 함께 종료(백그라운드)
         receiver.start();  // 스레드 시작
     }

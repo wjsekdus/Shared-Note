@@ -1,5 +1,4 @@
 package server;
-
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -7,7 +6,9 @@ import java.net.SocketException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -22,7 +23,7 @@ public class Server extends JFrame {
 	private static final long serialVersionUID = 1L;
     private final List<ClientHandler> clients = new ArrayList<>();  // 클라이언트
 
-    private final List<Operation> appliedOperations = new ArrayList<>();  // 지금까지 실행된 모든 작업 기록
+    private final Map<String, Operation> currentObjects = new LinkedHashMap<>();  // 지금까지 실행된 모든 작업 기록
 
     private final Deque<Message> undoStack = new ArrayDeque<>();  // 공용 Undo 스택
     private final Deque<Message> redoStack = new ArrayDeque<>();  // 공용 Redo 스택
@@ -65,7 +66,7 @@ public class Server extends JFrame {
 
         txtPortNumber = new JTextField();
         txtPortNumber.setHorizontalAlignment(SwingConstants.CENTER);
-        txtPortNumber.setText("5000");
+        txtPortNumber.setText(Message.PORT);
         txtPortNumber.setBounds(111, 264, 199, 26);
         contentPane.add(txtPortNumber);
         txtPortNumber.setColumns(10);
@@ -81,7 +82,9 @@ public class Server extends JFrame {
     private void startServer() {
         try {
             int port = Integer.parseInt(txtPortNumber.getText());  // 포트 번호
-
+            if (port < 49152 || port > 65535) {
+                throw new NumberFormatException();
+            }
             serverSocket = new ServerSocket(port);  // 서버 소켓
             running = true;  // 실행 플래그
 
@@ -98,7 +101,7 @@ public class Server extends JFrame {
             acceptThread.start();
             
         } catch (NumberFormatException e) {
-            JOptionPane.showMessageDialog(this, "올바른 포트 번호를 입력하세요.");
+            JOptionPane.showMessageDialog(this, "포트 번호는 49152~65535 사이의 숫자로 입력해주세요.");
             
         } catch (IOException e) {
             AppendText("Server Start Failed: " + e.getMessage());
@@ -132,24 +135,41 @@ public class Server extends JFrame {
     }
 
     // 새 클라이언트 추가 (server.ClientHandler.run()에서 사용)
-    synchronized void addClient(ClientHandler client) {
-
-        for (Operation operation : appliedOperations) {  // 기존 작업 기록을 새 클라이언트에 전달
+    synchronized void addClient(ClientHandler client, String userName) {
+        // 새 클라이언트에게 기존 접속자 목록 전달
+        for (ClientHandler existing : clients) {
+            client.send(Message.join(existing.getUserName()));
+        }
+        
+        // 현재 캔버스에 존재하는 객체들을 새 클라이언트에게 전달
+        for (Operation operation : currentObjects.values()) {
             client.send(Message.apply(operation));  // APPLY 프로토콜 전송
         }
-
+        
         clients.add(client);  // 목록에 추가
-        AppendText("A new client joined the server! Total: " + clients.size());
+        
+        // 모든 클라이언트에게 새 사용자 접속 알림
+        for (ClientHandler existing : clients) {
+        	existing.send(Message.join(userName));
+        }
+        AppendText(userName + " joined! Total: " + clients.size());
     }
     
     // 클라이언트 삭제
     synchronized void removeClient(ClientHandler client) {
-        clients.remove(client);  // 목록에 삭제
-        AppendText("The client left the server... Total: " + clients.size());
+        // 실제 목록에 등록되어 있었던 경우에만
+        if (clients.remove(client)) {
+            // 나머지 클라이언트에게 퇴장 알림
+            for (ClientHandler existing : clients) {
+            	existing.send(Message.leave(client.getUserName()));
+            }
+            AppendText(client.getUserName()
+                    + " left. Total: " + clients.size());
+        }
     }
 
     // 메시지 처리
-    synchronized void handle(Message message) {
+    synchronized void handle(Message message, ClientHandler sender) {
 
         switch (message.getType()) {  // 프로토콜
             case CHANGE -> {
@@ -160,6 +180,7 @@ public class Server extends JFrame {
 
                 undoStack.push(message);
                 redoStack.clear();
+                
                 broadcast(message.getOperation());
             }
 
@@ -168,6 +189,7 @@ public class Server extends JFrame {
 
                 if (change != null) {
                     redoStack.push(change);
+                    
                     broadcast(change.getUndoOperation());
                 }
             }
@@ -177,27 +199,50 @@ public class Server extends JFrame {
 
                 if (change != null) {
                     undoStack.push(change);
+                    
                     broadcast(change.getOperation());
                 }
             }
 
+            case CURSOR_MOVE -> {
+                if (message == null || sender == null) {
+                    return;
+                }
+                String userName = sender.getUserName();
+
+                Message cursorMessage = Message.cursorApply(userName, message.getX(), message.getY());
+
+                // 발신자를 제외한 모든 클라이언트에게 전달
+                for (ClientHandler client : clients) {
+                    if (client != sender) {
+                        client.send(cursorMessage);
+                    }
+                }
+            }
             default -> {
-                // APPLY는 서버가 보내는 메시지이므로 무시
+                
             }
         }
     }
 
     // 모든 클라이언트에 작업 전달
     private void broadcast(Operation operation) {
-        appliedOperations.add(operation);
+    	 // 서버의 현재 객체 상태 갱신
+        switch (operation.getKind()) {
+            case ADD, UPDATE ->
+                currentObjects.put(operation.getObjectId(), operation.toSnapshot());
 
+            case REMOVE ->
+                currentObjects.remove(operation.getObjectId());
+        }
+        
+        // 모든 클라이언트에 작업 전달
         Message message = Message.apply(operation);
-
         for (ClientHandler client : clients) {
             client.send(message);
         }
     }
-
+    
     // 로그 출력
     private void AppendText(String str) {
         SwingUtilities.invokeLater(() -> {

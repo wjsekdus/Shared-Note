@@ -14,8 +14,14 @@ import client.core.FeatureRegistry;
 import client.core.HistoryManager;
 import client.core.ObjectManager;
 import client.core.ToolManager;
+import client.network.ServerConnection;
 import common.Feature;
 
+import javax.swing.DefaultListModel;
+import javax.swing.JList;
+import javax.swing.JScrollPane;
+import javax.swing.border.TitledBorder;
+import java.awt.Dimension;
 /**
  * 프로그램 기본 창. 상단에 도구 버튼과 실행 취소/다시 실행 버튼, 중앙에 캔버스를 배치한다.
  * 도구 버튼은 FeatureRegistry에 등록된 기능 목록으로 자동 생성되므로, 기능을 추가해도 이 클래스는 수정하지 않는다.
@@ -28,23 +34,73 @@ public class MainFrame extends JFrame {
     /** 창 아래쪽 설정 영역. 선택한 기능의 설정 패널을 담고, 설정이 없는 기능이면 숨긴다. */
     private final JPanel optionsArea = new JPanel(new BorderLayout());
 
+    private TitledBorder participantBorder;
+    // 접속자 목록
+    private final DefaultListModel<String> participantModel = new DefaultListModel<>();
+    private final JList<String> participantList = new JList<>(participantModel);
+    
+    
     public MainFrame(FeatureRegistry featureRegistry, ObjectManager objectManager,
-                     ToolManager toolManager, HistoryManager historyManager) {
+                     ToolManager toolManager, HistoryManager historyManager, ServerConnection connection) {
         super("공유 낙서장");
         this.toolManager = toolManager;
         this.historyManager = historyManager;
-        this.canvasPanel = new CanvasPanel(objectManager, toolManager);
-
+        this.canvasPanel = new CanvasPanel(objectManager, toolManager, connection);
+        
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1200, 800);
         setLocationRelativeTo(null);
 
         add(createToolBar(featureRegistry), BorderLayout.NORTH);
+        // 참가자 패널
+        add(createParticipantPanel(), BorderLayout.WEST);
+        
         add(canvasPanel, BorderLayout.CENTER);
         optionsArea.setVisible(false);
         add(optionsArea, BorderLayout.SOUTH);
     }
 
+    // 참여자 목록 패널
+    private JPanel createParticipantPanel() {
+        JPanel panel = new JPanel(new BorderLayout());
+
+        participantBorder = new TitledBorder("참여자 (0)");
+        panel.setBorder(participantBorder);
+        panel.setPreferredSize(new Dimension(160, 0));
+
+        participantList.setFocusable(false);
+        panel.add(new JScrollPane(participantList), BorderLayout.CENTER);
+
+        return panel;
+    }
+    // 참여자 추가
+    public void addParticipant(String nickname) {
+        if (!participantModel.contains(nickname)) {
+            participantModel.addElement(nickname);
+            updateParticipantCount();
+        }
+    }
+    // 참여자 삭제
+    public void removeParticipant(String nickname) {
+        if (participantModel.removeElement(nickname)) {
+            updateParticipantCount();
+        }
+    }
+    // 참여자 수 업데이트
+    private void updateParticipantCount() {
+        participantBorder.setTitle("참여자 (" + participantModel.getSize() + ")");
+        revalidate();
+        repaint();
+    }
+    
+    // 다른 사용자의 커서 위치 갱신
+    public void updateRemoteCursor(String userName, int x, int y) {
+        canvasPanel.updateRemoteCursor(userName, x, y);
+    }
+    // 사용자가 퇴장했을 때 커서 제거
+    public void removeRemoteCursor(String userName) {
+        canvasPanel.removeRemoteCursor(userName);
+    }
     /** 선택한 기능의 설정 패널을 아래쪽에 보여 준다. */
     private void showOptions(Feature feature) {
         JComponent options = feature.getOptionsPanel();
