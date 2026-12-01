@@ -39,6 +39,7 @@ public class MainFrame extends JFrame {
     private final DefaultListModel<String> participantModel = new DefaultListModel<>();
     private final JList<String> participantList = new JList<>(participantModel);
     
+    private final ChatPanel chatPanel;
     
     public MainFrame(FeatureRegistry featureRegistry, ObjectManager objectManager,
                      ToolManager toolManager, HistoryManager historyManager, ServerConnection connection) {
@@ -46,16 +47,16 @@ public class MainFrame extends JFrame {
         this.toolManager = toolManager;
         this.historyManager = historyManager;
         this.canvasPanel = new CanvasPanel(objectManager, toolManager, connection);
+        this.chatPanel = new ChatPanel(connection);
         
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1200, 800);
         setLocationRelativeTo(null);
 
         add(createToolBar(featureRegistry), BorderLayout.NORTH);
-        // 참가자 패널
-        add(createParticipantPanel(), BorderLayout.WEST);
-        
+        add(createParticipantPanel(), BorderLayout.WEST);  // 참가자 패널
         add(canvasPanel, BorderLayout.CENTER);
+        add(chatPanel, BorderLayout.EAST);  // 채팅창
         optionsArea.setVisible(false);
         add(optionsArea, BorderLayout.SOUTH);
     }
@@ -100,6 +101,10 @@ public class MainFrame extends JFrame {
     // 사용자가 퇴장했을 때 커서 제거
     public void removeRemoteCursor(String userName) {
         canvasPanel.removeRemoteCursor(userName);
+    }
+    // 채팅 메시지 표시
+    public void addChatMessage(String userName, String text) {
+        chatPanel.addMessage(userName, text);
     }
     /** 선택한 기능의 설정 패널을 아래쪽에 보여 준다. */
     private void showOptions(Feature feature) {
