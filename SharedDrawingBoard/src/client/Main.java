@@ -9,7 +9,9 @@ import client.core.HistoryManager;
 import client.core.ObjectManager;
 import client.core.OperationApplier;
 import client.core.ToolManager;
+import client.feature.calendar.CalendarFeature;
 import client.feature.drawing.PenFeature;
+import client.feature.table.TableFeature;
 import client.feature.test.TestFeature;
 import client.feature.text.TextFeature;
 import client.network.ServerConnection;
@@ -36,6 +38,8 @@ public class Main {
         featureRegistry.register(new TestFeature(historyManager));
         featureRegistry.register(new PenFeature(historyManager, objectManager));
         featureRegistry.register(new TextFeature(historyManager, objectManager));
+        featureRegistry.register(new TableFeature(historyManager, objectManager));
+        featureRegistry.register(new CalendarFeature(historyManager, objectManager));
 
         OperationApplier operationApplier =
             new OperationApplier(objectManager, featureRegistry);

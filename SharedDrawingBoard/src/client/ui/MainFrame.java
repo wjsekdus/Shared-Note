@@ -144,6 +144,13 @@ public class MainFrame extends JFrame {
         redoButton.addActionListener(e -> historyManager.redo());
         toolBar.add(redoButton);
 
+        toolBar.addSeparator();
+
+        // 무한 캔버스에서 길을 잃었을 때 캔버스 원점이 보이는 처음 화면으로 돌아간다 (내 화면에만 적용).
+        JButton homeButton = new JButton("처음 위치로");
+        homeButton.addActionListener(e -> canvasPanel.resetView());
+        toolBar.add(homeButton);
+
         return toolBar;
     }
 }
