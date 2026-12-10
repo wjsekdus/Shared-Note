@@ -39,8 +39,14 @@
 - Java 21 (JDK 21), Eclipse 일반 Java Project (Maven/Gradle 아님)
 - GUI: Java Swing
 - 소스 인코딩: UTF-8 (.settings 에 프로젝트 단위로 지정되어 있음)
-- 외부 라이브러리: 현재 없음. Java 표준 라이브러리만 사용한다.
-  꼭 필요하면 사용자 확인 후 JAR 를 직접 추가한다.
+- 외부 라이브러리: LGoodDatePicker 11.2.1 (MIT, 의존 라이브러리 없음) 하나만 사용한다.
+  lib/LGoodDatePicker-11.2.1.jar (+ lib/LGoodDatePicker-LICENSE.txt), .classpath 에 등록되어 있다.
+  출처: https://github.com/LGoodDatePicker/LGoodDatePicker (Copyright (c) 2016 LGoodDatePicker)
+  JAR 내려받은 곳: https://repo1.maven.org/maven2/com/github/lgooddatepicker/LGoodDatePicker/11.2.1/
+  (Maven Central 의 SHA-1 d4fe83557d1e38cb0f1ec29b867c3a59fc0dfc1d 와 일치 확인)
+  캘린더 기능의 날짜 선택 화면(편집할 때만 띄움)에만 쓴다. 서버는 쓰지 않는다.
+  pull 받은 뒤 Eclipse 에서 프로젝트를 F5(새로고침)해야 JAR 를 인식한다.
+  다른 라이브러리가 꼭 필요하면 사용자 확인 후 JAR 를 lib/ 에 직접 추가한다.
   단, TCP 통신과 동기화 로직은 반드시 직접 구현한다 (과제 요구사항).
 - 실행 순서
   1) src/server/Server.java 우클릭 > Run As > Java Application (서버 먼저, 포트 5000)
@@ -83,10 +89,12 @@ src
     │   └── RemoveObjectCommand.java "객체 삭제" 공통 명령 (Undo 시 같은 객체 복원)
     └── feature
         ├── drawing                펜 그리기 + 기본 지우개
-        │   ├── StrokeObject.java  선 하나 (점 목록, 색, 굵기)
+        │   ├── PenMode.java       펜 모드 (그리기, 형광펜, 분무기, 직선, 사각형, 원, 삼각형, 지우개)
+        │   ├── StrokeObject.java  펜으로 그린 것 하나 (모드, 점 목록, 색+투명도, 굵기, 분무기 시드)
+        │   │                      도형은 점 2개(누른 점, 뗀 점). 분무기 점은 시드로 모든 화면에서 같게 생성
         │   ├── PenTool.java       그리기: 드래그 중 미리보기, 놓을 때 StrokeObject 추가
         │   │                      지우개: 지나간 자리의 맨 위 펜 선만 통째로 삭제
-        │   ├── PenOptionsPanel.java 창 아래쪽 펜 설정 (그리기/지우개, 색상 견본/다른 색, 굵기 1~20)
+        │   ├── PenOptionsPanel.java 창 아래쪽 펜 설정 2줄 (윗줄 모드 / 아랫줄 색상 견본·다른 색, 굵기 1~20)
         │   └── PenFeature.java    "펜" 버튼 하나. 설정 패널을 하나만 만들어 유지
         ├── text                   텍스트 쓰기/고치기
         │   ├── TextObject.java    글자 한 줄 (위치, 글자, 색+투명도, 크기, 굵게/기울임). 글자는 Base64 로 encode
@@ -97,6 +105,30 @@ src
         │   ├── TextOptionsPanel.java 창 아래쪽 텍스트 설정 (글자 크기 8~72, 색 견본/RGB 색,
         │   │                      굵게, 기울임, 투명도 10~100%). 입력 중 바꾸면 바로 적용
         │   └── TextFeature.java   "텍스트" 버튼 하나. 설정 패널을 하나만 만들어 유지
+        ├── table                  표 생성/편집 ("표" 버튼)
+        │   ├── TableObject.java   위치, 칸 크기(가로 30~400, 세로 20~200, 기본 100x28, 모든 칸 같음),
+        │   │                      행/열(1~20), 칸 내용(Base64). draw() 가 직접 그림
+        │   │                      encode: x,y,칸가로,칸세로,행,열,칸Base64...(행 우선)
+        │   ├── TableTool.java     빈 곳 클릭: 표 생성 / 표 클릭: 그 위에 JTable 을 띄워 편집.
+        │   │                      칸 하나 확정, 행/열 추가·삭제마다 UPDATE 하나 (Undo 한 단계)
+        │   │                      오른쪽 아래 파란 손잡이 드래그: 칸 크기 조절 (놓을 때 UPDATE 하나)
+        │   ├── TableEditQueue.java 표 하나당 서버 응답을 기다리는 수정은 하나만 두고 나머지는 줄을 세워
+        │   │                      최신 표에 한 번씩 적용해 보낸다 (내 연속 수정이 서로 덮어쓰지 않도록)
+        │   ├── EditTableCommand.java 표 수정 (UPDATE, Undo 시 수정 전 표로)
+        │   ├── TableOptionsPanel.java 행/열 수, 행/열 추가·삭제, 지우개 모드
+        │   └── TableFeature.java  decodeObject 로 서버 반영을 확인해 TableEditQueue 에 알린다
+        ├── calendar               캘린더 삽입/일정 편집 ("캘린더" 버튼, LGoodDatePicker 사용)
+        │   ├── CalendarObject.java 위치, 표시 연월, 날짜 칸 크기(가로 40~300, 세로 30~200, 기본 84x60),
+        │   │                      날짜(LocalDate)별 일정(Base64). draw() 가 직접 그림
+        │   │                      (칸 안을 날짜 줄/일정 줄로 나눠 겹치지 않게, 일정 글자는 11pt~6pt 로 줄여 맞춤)
+        │   │                      encode: x,y,yyyy-MM(uuuu-MM),칸가로,칸세로,날짜:Base64;날짜:Base64...
+        │   ├── CalendarTool.java  빈 곳 클릭: 고른 달로 생성 / 캘린더 클릭: CalendarPanel 을 띄워
+        │   │                      날짜 선택 -> 일정 입력 -> UPDATE, 달 바꾸기 -> UPDATE
+        │   │                      오른쪽 아래 손잡이 드래그: 칸 크기 조절 (놓을 때 UPDATE 하나)
+        │   ├── CalendarPending.java 표의 TableEditQueue 와 같은 방식의 수정 줄
+        │   ├── EditCalendarCommand.java 캘린더 수정 (UPDATE)
+        │   ├── CalendarOptionsPanel.java 새 캘린더의 달 선택(DatePicker), 지우개 모드
+        │   └── CalendarFeature.java
         └── test                   아키텍처 검증용 테스트 기능
             ├── TestObject.java    파란 사각형 (ID 앞 8자리 표시)
             ├── TestTool.java      클릭 위치에 TestObject 생성
@@ -122,7 +154,9 @@ src
 
 [common.Tool]
   mousePressed / mouseDragged / mouseReleased (MouseEvent)
-  - CanvasPanel 이 현재 도구에 그대로 넘긴다. 도구별 동작은 Tool 구현체가 결정.
+  - CanvasPanel 이 "캔버스 좌표"로 바꾼 이벤트를 현재 도구에 넘긴다 (무한 캔버스).
+    도구는 e.getX()/getY() 를 그대로 객체 좌표로 쓰면 된다. 왼쪽 버튼만 도구로 간다
+    (오른쪽·가운데 버튼은 화면 이동). 도구별 동작은 Tool 구현체가 결정.
   - 사용하지 않는 메서드는 빈 메서드로 두고 주석을 단다.
   drawPreview(Graphics2D g)  (default, 빈 메서드)
   - 드래그 중 미리보기처럼 아직 서버에 보내지 않은 임시 모습을 그린다.
@@ -240,11 +274,17 @@ src
   - paintComponent: super.paintComponent(g) 호출 후, 객체마다 g.create() 로
     복사한 Graphics2D 를 넘겨 draw() 호출 (객체 간 색/선 설정 간섭 방지).
     그 다음 현재 도구가 있으면 같은 방식으로 drawPreview() 호출.
-  - 마우스 이벤트 -> 현재 Tool 에 전달 -> repaint().
-  - 왼쪽 아래에 "객체 수: N" 표시 (테스트 확인용).
+  - 무한 캔버스: 화면 좌표 = 캔버스 좌표 + (offsetX, offsetY). 이동량은 사용자마다 따로
+    가지며 서버로 보내지 않는다. 객체·미리보기·다른 사용자 커서는 translate 한 Graphics 로 그린다.
+    오른쪽·가운데 버튼 드래그, 휠(Shift+휠 = 좌우)로 이동. resetView() = "처음 위치로" 버튼.
+    한 번에 한 동작(화면 이동 또는 도구)만 처리하고, 시작한 버튼을 뗄 때 끝난다.
+  - 마우스 이벤트 -> 캔버스 좌표로 변환 -> 현재 Tool 에 전달 -> repaint().
+  - 커서 공유(CURSOR_MOVE)도 캔버스 좌표로 보낸다. 화면이 움직이면 커서 위치를 다시 보낸다.
+  - 왼쪽 아래에 "객체 수: N", 화면 왼쪽 위의 캔버스 좌표 표시 (테스트 확인용). 바탕에 옅은 점 격자.
   - 레이아웃은 null (자동 배치 없음). 도구가 입력칸 같은 Swing 부품을
-    e.getComponent() 에 add 하고 setBounds 로 원하는 좌표에 둘 수 있다
-    (TextTool 이 예시). 부품은 도구가 다 쓰면 직접 remove 한다.
+    e.getComponent()(CanvasPanel) 에 add 하고 setBounds 로 둘 수 있다 (TextTool 이 예시).
+    이때 위치는 canvasPanel.toScreen(캔버스x, 캔버스y) 로 구한 화면 좌표를 쓴다.
+    화면을 옮기면 CanvasPanel 이 올려진 부품도 같이 옮긴다. 부품은 도구가 다 쓰면 직접 remove 한다.
   - 객체별 그리기 코드를 여기에 쓰지 않는다.
 
 [client.Main]
@@ -415,15 +455,10 @@ src
   - 화면에 "누가 실행 취소했는지" 알림을 보여 주려면 Message 에 보낸 사람
     정보를 추가해야 한다 (아직 없음, 필요 시 검토).
 
- [무한 캔버스 (12주차)]
-  - CanvasPanel 에 화면 이동량(offsetX, offsetY)을 두고, 그릴 때
-    g2.translate(offsetX, offsetY) 를 적용한다. 객체 좌표는 "캔버스 좌표"로 저장.
-  - 주의: 지금 Tool 은 MouseEvent 의 화면 좌표(e.getX())를 그대로 쓴다.
-    화면 이동이 생기면 화면 좌표 -> 캔버스 좌표 변환이 필요하므로,
-    CanvasPanel 이 변환된 좌표를 넘기도록 Tool 인터페이스 또는 전달 방식을
-    한 번 수정해야 할 수 있다. 이 변경은 모든 Tool 에 영향을 주므로
-    두 팀원이 합의 후 한 사람이 진행한다.
-  - 화면 이동(드래그로 패닝)은 별도 도구 또는 마우스 가운데/오른쪽 버튼으로 처리.
+ [무한 캔버스 (구현됨)]
+  - 4장 [client.ui.CanvasPanel], [common.Tool] 참고. Tool 인터페이스는 바꾸지 않고,
+    CanvasPanel 이 캔버스 좌표로 바꾼 MouseEvent 를 넘기는 방식으로 했다.
+  - 확대/축소(줌)는 아직 없다.
 
  [펜 그리기 (12주차)]
   - 한 번의 누름~놓기가 하나의 StrokeObject (점 목록, 색, 굵기).
@@ -458,8 +493,9 @@ src
  Undo/Redo (객체 추가)      완료        서버 공용 스택, 누가 했든 최근 작업부터
  TCP 서버/클라이언트        완료        다중 접속, 늦은 접속자 화면 맞추기
  실시간 동기화              일부 완료   객체 추가/삭제(ADD, REMOVE)만. 이동/수정/펜 미구현
- 무한 캔버스                미구현
+ 무한 캔버스                완료        오른쪽·가운데 버튼 드래그 / 휠로 이동, "처음 위치로" 버튼. 줌 없음
  펜 그리기                  일부 완료   "펜" 버튼 + 아래쪽 색상/굵기 설정, Undo 가능.
+                                        형광펜(반투명, 굵기 4배), 분무기, 직선/사각형/원/삼각형 모드 추가.
                                         다른 사람에게는 놓은 뒤에 보임 (상대 화면 미리보기는 하지 않기로 함)
  기본 지우개                완료        펜 설정 영역의 "지우개" 모드. 펜 선만 통째로 삭제, Undo 가능.
                                         텍스트 설정 영역에도 텍스트만 지우는 "지우개" 모드 있음
@@ -467,8 +503,16 @@ src
                                         크기/색(RGB)/굵게/기울임/투명도 설정, Undo 가능. 한 줄만 지원
  객체 선택/이동             미구현      CanvasObject.move() 만 있음
  이미지                     미구현
- 표                         미구현
- 캘린더                     미구현
+ 표                         일부 완료   생성, JTable 로 칸 편집, 행/열 추가·삭제, 손잡이로 크기 조절,
+                                        지우개, Undo 가능. 실제 화면 확인 전
+ 캘린더                     일부 완료   삽입, LGoodDatePicker 로 날짜 선택 후 일정 입력/수정, 달 바꾸기,
+                                        손잡이로 크기 조절, 지우개, Undo 가능. 일정은 한 줄만. 실제 화면 확인 전
+   (표/캘린더 공통 알려진 한계) APPLY 에 보낸 사람·수정 번호가 없어, 내가 보낸 수정의 반영 여부를
+                                        "보낸 문자열과 같은 데이터가 돌아왔는지"로 판단한다. 그래서
+                                        (1) 다른 사람이 똑같은 내용을 동시에 보내면 반영으로 착각할 수 있고
+                                        (2) 객체가 지워졌다가 곧바로 되살아나면 지우기 전 대기 중이던 수정이
+                                        적용될 수 있다. 실시간 수정(미리보기) 구현 때 Message 에 보낸 사람과
+                                        수정 번호를 붙여 함께 해결할 예정.
  통합 지우개/이미지 변환    미구현
  중요 영역 보관함           미구현      Could
  로그인/영구 저장           제외        Won't

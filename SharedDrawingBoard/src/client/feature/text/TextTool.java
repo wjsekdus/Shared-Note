@@ -3,6 +3,7 @@ package client.feature.text;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Insets;
+import java.awt.Point;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyAdapter;
@@ -23,6 +24,7 @@ import client.core.AddObjectCommand;
 import client.core.HistoryManager;
 import client.core.ObjectManager;
 import client.core.RemoveObjectCommand;
+import client.ui.CanvasPanel;
 import common.CanvasObject;
 import common.Tool;
 
@@ -48,7 +50,10 @@ public class TextTool implements Tool {
     /** 이번 드래그에서 이미 삭제를 요청한 텍스트 ID. */
     private final Set<String> erasedIds = new HashSet<>();
 
-    /** 입력칸에 쓰는 글자의 위치. 서식(색·크기·스타일)은 확정할 때 설정 영역에서 읽는다. */
+    /** 입력칸을 올린 캔버스. 캔버스 좌표를 화면 위치로 바꿀 때 쓴다. */
+    private CanvasPanel canvas;
+
+    /** 입력칸에 쓰는 글자의 위치(캔버스 좌표). 서식(색·크기·스타일)은 확정할 때 설정 영역에서 읽는다. */
     private int x;
     private int y;
 
@@ -82,7 +87,7 @@ public class TextTool implements Tool {
             x = e.getX();
             y = e.getY();
         }
-        openEditor((JComponent) e.getComponent(), target == null ? "" : target.getText());
+        openEditor((CanvasPanel) e.getComponent(), target == null ? "" : target.getText());
     }
 
     @Override
@@ -120,7 +125,8 @@ public class TextTool implements Tool {
         return null;
     }
 
-    private void openEditor(JComponent canvas, String initialText) {
+    private void openEditor(CanvasPanel canvas, String initialText) {
+        this.canvas = canvas;
         JTextField field = new JTextField(initialText);
         field.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(Color.GRAY),
@@ -194,7 +200,9 @@ public class TextTool implements Tool {
         Insets insets = editor.getInsets();
         int width = editor.getFontMetrics(editor.getFont()).stringWidth(editor.getText() + "W")
                 + insets.left + insets.right;
-        editor.setBounds(x - insets.left, y - insets.top, width, editor.getPreferredSize().height);
+        // x, y 는 캔버스 좌표이므로 화면 이동량을 더한 위치에 입력칸을 놓는다.
+        Point screen = canvas.toScreen(x, y);
+        editor.setBounds(screen.x - insets.left, screen.y - insets.top, width, editor.getPreferredSize().height);
     }
 
     /** 입력칸을 닫는다. commit 이 true 면 내용을 서버에 보낸다. */
