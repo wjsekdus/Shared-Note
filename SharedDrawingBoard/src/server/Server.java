@@ -21,7 +21,6 @@ public class Server extends JFrame {
     private final Map<String, Room> rooms = new LinkedHashMap<>();
 
     private JTextArea textArea;
-    private JTextField txtPortNumber;
     private JButton btnServerStart;
 
     private ServerSocket serverSocket;
@@ -45,7 +44,7 @@ public class Server extends JFrame {
         contentPane.setLayout(null);
 
         JScrollPane scrollPane = new JScrollPane();
-        scrollPane.setBounds(12, 10, 300, 244);
+        scrollPane.setBounds(12, 10, 300, 280);
         contentPane.add(scrollPane);
 
         textArea = new JTextArea();
@@ -74,8 +73,6 @@ public class Server extends JFrame {
 
             btnServerStart.setText("Server Running...");
             btnServerStart.setEnabled(false);
-            txtPortNumber.setEnabled(false);
-
             new Thread(this::acceptClients, "Server-Accept").start();
 
         } catch (NumberFormatException e) {

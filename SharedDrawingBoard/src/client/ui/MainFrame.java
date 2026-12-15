@@ -77,9 +77,15 @@ public class MainFrame extends JFrame {
         participantList.setFocusable(false);
         panel.add(new JScrollPane(participantList), BorderLayout.CENTER);
 
+
         JPopupMenu popupMenu = new JPopupMenu();
+
         JMenuItem whisperItem = new JMenuItem("귓속말하기");
+        JMenuItem moveToItem = new JMenuItem();
+
         popupMenu.add(whisperItem);
+        popupMenu.add(moveToItem);
+
 
         // 귓속말하기 선택
         whisperItem.addActionListener(e -> {
@@ -89,6 +95,15 @@ public class MainFrame extends JFrame {
                     && !targetName.equalsIgnoreCase(myUserName)) {
                 chatPanel.setWhisperTarget(targetName);
             }
+        });
+        // 커서 위치로 이동
+        moveToItem.addActionListener(e -> {
+        	String targetName = participantList.getSelectedValue();
+        	
+        	if (targetName != null
+        		 && !targetName.equalsIgnoreCase(myUserName)) {
+        		canvasPanel.moveToRemoteCursor(targetName);
+        	}
         });
 
         // 우클릭 이벤트
@@ -122,7 +137,7 @@ public class MainFrame extends JFrame {
                 }
 
                 String selectedName = participantModel.getElementAt(index);
-
+                moveToItem.setText(selectedName + "에게 이동");
                 // 본인에게는 귓속말 불가능
                 if (selectedName.equalsIgnoreCase(myUserName)) {
                     return;
@@ -164,6 +179,11 @@ public class MainFrame extends JFrame {
     public void removeRemoteCursor(String userName) {
         canvasPanel.removeRemoteCursor(userName);
     }
+    // 특정 참여자의 커서 위치로 이동
+    public void moveToParticipantCursor(String userName) {
+        canvasPanel.moveToRemoteCursor(userName);
+    }
+    
     // 채팅 메시지 표시
     public void addChatMessage(String userName, String text, String targetName) {
         chatPanel.addMessage(userName, text, targetName);

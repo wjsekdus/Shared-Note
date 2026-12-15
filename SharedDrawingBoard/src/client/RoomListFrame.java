@@ -36,7 +36,7 @@ public class RoomListFrame extends JFrame {
         panel.add(txtIpAddress);
 
         JScrollPane scrollPane = new JScrollPane(roomList);
-        scrollPane.setBounds(12, 85, 308, 230);
+        scrollPane.setBounds(12, 50, 308, 265);
         panel.add(scrollPane);
 
         JButton btnRefresh = new JButton("새로고침");
@@ -110,11 +110,6 @@ public class RoomListFrame extends JFrame {
                     for (String room : rooms) {
                         roomModel.addElement(room);
                     }
-
-                    if (rooms.length == 0) {
-                        roomModel.addElement("생성된 방이 없습니다.");
-                    }
-
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
 

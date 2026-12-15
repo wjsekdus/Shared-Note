@@ -282,4 +282,22 @@ public class CanvasPanel extends JPanel {
         remoteCursors.remove(userName);
         repaint();
     }
+
+    // 특정 사용자의 커서 위치로 화면 이동
+    public void moveToRemoteCursor(String userName) {
+        Point point = remoteCursors.get(userName);
+
+        
+        if (point == null) {  // 아직 커서 위치를 받은 적이 없다면 
+            return;  // 이동하지 않음
+        }
+        // 상대방 커서가 현재 화면에서 어디에 있는지 계산
+        int screenX = point.x + offsetX;
+        int screenY = point.y + offsetY;
+        // 상대방 커서가 화면 중앙에 오도록 이동량 계산
+        int dx = getWidth() / 2 - screenX;
+        int dy = getHeight() / 2 - screenY;
+
+        panBy(dx, dy);
+    }
 }
