@@ -1,4 +1,3 @@
-
 package client;
 
 import javax.swing.JOptionPane;
@@ -27,19 +26,27 @@ public class Main {
     }
 
     public static void startClient(
-        String userName,
-        ServerConnection connection
-    ) {
+            String userName,
+            ServerConnection connection) {
+
         ObjectManager objectManager = new ObjectManager();
         ToolManager toolManager = new ToolManager();
         HistoryManager historyManager = new HistoryManager(connection);
         FeatureRegistry featureRegistry = new FeatureRegistry();
 
         featureRegistry.register(new TestFeature(historyManager));
-        featureRegistry.register(new PenFeature(historyManager, objectManager));
-        featureRegistry.register(new TextFeature(historyManager, objectManager));
-        featureRegistry.register(new TableFeature(historyManager, objectManager));
-        featureRegistry.register(new CalendarFeature(historyManager, objectManager));
+        featureRegistry.register(
+            new PenFeature(historyManager, objectManager)
+        );
+        featureRegistry.register(
+            new TextFeature(historyManager, objectManager)
+        );
+        featureRegistry.register(
+            new TableFeature(historyManager, objectManager)
+        );
+        featureRegistry.register(
+            new CalendarFeature(historyManager, objectManager)
+        );
 
         OperationApplier operationApplier =
             new OperationApplier(objectManager, featureRegistry);
@@ -56,6 +63,7 @@ public class Main {
         frame.setTitle("공유 낙서장 - " + userName);
 
         connection.startReceiving(message -> {
+
             switch (message.getType()) {
 
                 case APPLY -> {
@@ -78,20 +86,26 @@ public class Main {
                         message.getY()
                     );
 
-                case CHAT -> {
+                case CHAT ->
                     frame.addChatMessage(
                         message.getUserName(),
                         message.getChatText(),
                         message.getTargetName()
                     );
-                }
+
                 case OWNER_CHANGED ->
-                	frame.setOwner(message.getUserName());
+                    frame.setOwner(message.getUserName());
+
+                case RULE_STATE, TURN_CHANGED,
+                     DRAW_PERMISSION_CHANGED ->
+                    frame.setRuleState(message.getRuleState());
+
                 default -> {
                 }
             }
 
         }, () -> {
+
             JOptionPane.showMessageDialog(
                 frame,
                 "서버와 연결이 끊어졌습니다.",
