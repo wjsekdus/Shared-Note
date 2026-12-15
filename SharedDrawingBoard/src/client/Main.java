@@ -49,7 +49,8 @@ public class Main {
             objectManager,
             toolManager,
             historyManager,
-            connection
+            connection,
+            userName
         );
 
         frame.setTitle("공유 낙서장 - " + userName);
@@ -77,12 +78,13 @@ public class Main {
                         message.getY()
                     );
 
-                case CHAT ->
+                case CHAT -> {
                     frame.addChatMessage(
                         message.getUserName(),
-                        message.getChatText()
+                        message.getChatText(),
+                        message.getTargetName()
                     );
-
+                }
                 default -> {
                 }
             }

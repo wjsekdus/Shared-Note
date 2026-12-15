@@ -280,17 +280,43 @@ public class Server extends JFrame {
                     return;
                 }
 
+                String targetName = message.getTargetName();
+
                 Message chatMessage = Message.chat(
                     sender.getUserName(),
                     message.getChatText().trim(),
-                    null
+                    targetName
                 );
-
-                for (ClientHandler client : room.getClients()) {
-                    client.send(chatMessage);
+                // 일반 채팅
+                if (targetName == null) {
+                    for (ClientHandler client : room.getClients()) {
+                        client.send(chatMessage);
+                    }
+                }
+                // 귓속말
+                else {
+                    // 자기 자신에게 귓속말 금지
+                    if (targetName.isBlank()
+                            || targetName.equalsIgnoreCase(sender.getUserName())) {
+                        return;
+                    }
+                    ClientHandler target = null;
+                    // 같은 방에 있는 수신자인지 확인
+                    for (ClientHandler client : room.getClients()) {
+                        if (client.getUserName().equalsIgnoreCase(targetName)) {
+                            target = client;
+                            break;
+                        }
+                    }
+                    // 존재하지 않는 사용자라면 무시
+                    if (target == null) {
+                        return;
+                    }
+                    // 발신자와 수신자에게만 전달
+                    sender.send(chatMessage);
+                    target.send(chatMessage);
                 }
             }
-
             default -> {
             }
         }

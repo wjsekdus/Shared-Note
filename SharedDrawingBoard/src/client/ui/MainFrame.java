@@ -7,6 +7,7 @@ import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JToggleButton;
 import javax.swing.JToolBar;
 
@@ -19,9 +20,13 @@ import common.Feature;
 
 import javax.swing.DefaultListModel;
 import javax.swing.JList;
+import javax.swing.JMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.border.TitledBorder;
 import java.awt.Dimension;
+import java.awt.Rectangle;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 /**
  * 프로그램 기본 창. 상단에 도구 버튼과 실행 취소/다시 실행 버튼, 중앙에 캔버스를 배치한다.
  * 도구 버튼은 FeatureRegistry에 등록된 기능 목록으로 자동 생성되므로, 기능을 추가해도 이 클래스는 수정하지 않는다.
@@ -38,17 +43,17 @@ public class MainFrame extends JFrame {
     // 접속자 목록
     private final DefaultListModel<String> participantModel = new DefaultListModel<>();
     private final JList<String> participantList = new JList<>(participantModel);
-    
+    private final String myUserName;
     private final ChatPanel chatPanel;
     
     public MainFrame(FeatureRegistry featureRegistry, ObjectManager objectManager,
-                     ToolManager toolManager, HistoryManager historyManager, ServerConnection connection) {
+                     ToolManager toolManager, HistoryManager historyManager, ServerConnection connection, String userName) {
         super("공유 낙서장");
         this.toolManager = toolManager;
         this.historyManager = historyManager;
         this.canvasPanel = new CanvasPanel(objectManager, toolManager, connection);
-        this.chatPanel = new ChatPanel(connection);
-        
+        this.chatPanel = new ChatPanel(connection, userName);
+        this.myUserName = userName;
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1200, 800);
         setLocationRelativeTo(null);
@@ -72,8 +77,65 @@ public class MainFrame extends JFrame {
         participantList.setFocusable(false);
         panel.add(new JScrollPane(participantList), BorderLayout.CENTER);
 
+        JPopupMenu popupMenu = new JPopupMenu();
+        JMenuItem whisperItem = new JMenuItem("귓속말하기");
+        popupMenu.add(whisperItem);
+
+        // 귓속말하기 선택
+        whisperItem.addActionListener(e -> {
+            String targetName = participantList.getSelectedValue();
+
+            if (targetName != null
+                    && !targetName.equalsIgnoreCase(myUserName)) {
+                chatPanel.setWhisperTarget(targetName);
+            }
+        });
+
+        // 우클릭 이벤트
+        participantList.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                showPopup(e);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                showPopup(e);
+            }
+
+            private void showPopup(MouseEvent e) {
+                if (!e.isPopupTrigger()) {
+                    return;
+                }
+
+                int index = participantList.locationToIndex(e.getPoint());
+
+                if (index < 0) {
+                    return;
+                }
+
+                Rectangle bounds =
+                    participantList.getCellBounds(index, index);
+
+                if (!bounds.contains(e.getPoint())) {
+                    return;
+                }
+
+                String selectedName = participantModel.getElementAt(index);
+
+                // 본인에게는 귓속말 불가능
+                if (selectedName.equalsIgnoreCase(myUserName)) {
+                    return;
+                }
+
+                participantList.setSelectedIndex(index);
+                popupMenu.show(participantList, e.getX(), e.getY());
+            }
+        });
+
         return panel;
     }
+     
     // 참여자 추가
     public void addParticipant(String nickname) {
         if (!participantModel.contains(nickname)) {
@@ -103,8 +165,8 @@ public class MainFrame extends JFrame {
         canvasPanel.removeRemoteCursor(userName);
     }
     // 채팅 메시지 표시
-    public void addChatMessage(String userName, String text) {
-        chatPanel.addMessage(userName, text);
+    public void addChatMessage(String userName, String text, String targetName) {
+        chatPanel.addMessage(userName, text, targetName);
     }
     /** 선택한 기능의 설정 패널을 아래쪽에 보여 준다. */
     private void showOptions(Feature feature) {
