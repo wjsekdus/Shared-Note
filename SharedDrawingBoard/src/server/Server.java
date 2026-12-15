@@ -117,20 +117,13 @@ public class Server extends JFrame {
     }
 
     // 클라이언트 입장
-    synchronized boolean addClient(
-        ClientHandler client,
-        String userName,
-        String roomName,
-        boolean createRoom
-    ) {
+    synchronized boolean addClient(ClientHandler client, String userName, String roomName, boolean createRoom) {
         if (userName == null || userName.isBlank()
                 || roomName == null || roomName.isBlank()) {
             client.send(Message.joinRejected());
             return false;
         }
-
         Room room;
-
         if (createRoom) {
             if (rooms.containsKey(roomName)) {
                 client.send(Message.joinRejected());
@@ -173,6 +166,7 @@ public class Server extends JFrame {
         }
 
         room.addClient(client);
+        client.send(Message.ownerChanged(room.getOwner().getUserName()));
 
         // 새 참여자 알림
         for (ClientHandler existing : room.getClients()) {
@@ -312,6 +306,43 @@ public class Server extends JFrame {
                     // 발신자와 수신자에게만 전달
                     sender.send(chatMessage);
                     target.send(chatMessage);
+                }
+            }
+            case TRANSFER_OWNER -> {
+                // 현재 방장만 위임 가능
+                if (room.getOwner() != sender) {
+                    return;
+                }
+                String targetName = message.getTargetName();
+                if (targetName == null || targetName.isBlank()) {
+                    return;
+                }
+                ClientHandler target = null;
+                // 같은 방에 있는 참여자인지 확인
+                for (ClientHandler client : room.getClients()) {
+                    if (client.getUserName().equalsIgnoreCase(targetName)) {
+                        target = client;
+                        break;
+                    }
+                }
+                if (target == null || target == sender) {
+                    return;
+                }
+
+                if (room.transferOwner(sender, target)) {
+                    Message ownerChanged =
+                        Message.ownerChanged(target.getUserName());
+
+                    // 방의 모든 참여자에게 변경 사실 전달
+                    for (ClientHandler client : room.getClients()) {
+                        client.send(ownerChanged);
+                    }
+
+                    appendText(
+                        "[" + room.getRoomName() + "] "
+                        + sender.getUserName() + " transferred ownership to "
+                        + target.getUserName()
+                    );
                 }
             }
             default -> {
