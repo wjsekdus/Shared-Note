@@ -14,11 +14,8 @@ public class RoomListFrame extends JFrame {
     private static final long serialVersionUID = 1L;
 
     private final JTextField txtIpAddress = new JTextField("127.0.0.1");
-    private final JTextField txtPortNumber = new JTextField(Message.PORT);
 
-    private final DefaultListModel<String> roomModel =
-        new DefaultListModel<>();
-
+    private final DefaultListModel<String> roomModel = new DefaultListModel<>();
     private final JList<String> roomList = new JList<>(roomModel);
 
     public RoomListFrame() {
@@ -37,13 +34,6 @@ public class RoomListFrame extends JFrame {
 
         txtIpAddress.setBounds(105, 12, 215, 25);
         panel.add(txtIpAddress);
-
-        JLabel lblPort = new JLabel("Port Number");
-        lblPort.setBounds(12, 47, 90, 25);
-        panel.add(lblPort);
-
-        txtPortNumber.setBounds(105, 47, 215, 25);
-        panel.add(txtPortNumber);
 
         JScrollPane scrollPane = new JScrollPane(roomList);
         scrollPane.setBounds(12, 85, 308, 230);
@@ -88,7 +78,7 @@ public class RoomListFrame extends JFrame {
         int port;
 
         try {
-            port = Integer.parseInt(txtPortNumber.getText().trim());
+            port = Integer.parseInt(Message.PORT);
 
             if (port < 49152 || port > 65535) {
                 throw new NumberFormatException();
@@ -162,7 +152,7 @@ public class RoomListFrame extends JFrame {
         String host = txtIpAddress.getText().trim();
 
         try {
-            int port = Integer.parseInt(txtPortNumber.getText().trim());
+            int port = Integer.parseInt(Message.PORT);
 
             if (port < 49152 || port > 65535) {
                 throw new NumberFormatException();
