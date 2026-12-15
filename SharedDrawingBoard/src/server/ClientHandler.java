@@ -1,14 +1,12 @@
-
 package server;
 
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
-
 import common.Message;
 
-class ClientHandler implements Runnable {
+public class ClientHandler implements Runnable {
 
     private final Socket socket;
     private final Server server;
@@ -24,7 +22,7 @@ class ClientHandler implements Runnable {
         this.server = server;
     }
 
-    String getUserName() {
+    public String getUserName() {
         return userName;
     }
 
@@ -32,7 +30,7 @@ class ClientHandler implements Runnable {
         this.userName = userName;
     }
 
-    Room getRoom() {
+    public Room getRoom() {
         return room;
     }
 

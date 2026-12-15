@@ -1,4 +1,3 @@
-
 package server;
 
 import java.io.IOException;
@@ -13,6 +12,7 @@ import javax.swing.border.EmptyBorder;
 
 import common.Message;
 import common.Operation;
+import common.RuleState;
 
 public class Server extends JFrame {
 
@@ -73,6 +73,7 @@ public class Server extends JFrame {
 
             btnServerStart.setText("Server Running...");
             btnServerStart.setEnabled(false);
+
             new Thread(this::acceptClients, "Server-Accept").start();
 
         } catch (NumberFormatException e) {
@@ -111,26 +112,35 @@ public class Server extends JFrame {
         }
     }
 
-    // 방 목록 반환
     synchronized String[] getRoomNames() {
         return rooms.keySet().toArray(new String[0]);
     }
 
-    // 클라이언트 입장
-    synchronized boolean addClient(ClientHandler client, String userName, String roomName, boolean createRoom) {
+    synchronized boolean addClient(
+            ClientHandler client,
+            String userName,
+            String roomName,
+            boolean createRoom) {
+
         if (userName == null || userName.isBlank()
                 || roomName == null || roomName.isBlank()) {
+
             client.send(Message.joinRejected());
             return false;
         }
+
         Room room;
+
         if (createRoom) {
             if (rooms.containsKey(roomName)) {
                 client.send(Message.joinRejected());
                 return false;
             }
 
-            room = new Room(roomName);
+            room = new Room(roomName, (type, state) ->
+                broadcastRuleState(rooms.get(roomName), type, state)
+            );
+
             rooms.put(roomName, room);
 
         } else {
@@ -142,7 +152,6 @@ public class Server extends JFrame {
             }
         }
 
-        // 닉네임 중복 확인은 같은 방 안에서만 진행
         for (ClientHandler existing : room.getClients()) {
             if (existing.getUserName().equalsIgnoreCase(userName)) {
                 client.send(Message.joinRejected());
@@ -155,20 +164,19 @@ public class Server extends JFrame {
 
         client.send(Message.joinAccepted());
 
-        // 기존 참여자 목록 전달
         for (ClientHandler existing : room.getClients()) {
             client.send(Message.join(existing.getUserName()));
         }
 
-        // 기존 캔버스 전달
         for (Operation operation : room.getCurrentObjects().values()) {
             client.send(Message.apply(operation));
         }
 
         room.addClient(client);
-        client.send(Message.ownerChanged(room.getOwner().getUserName()));
 
-        // 새 참여자 알림
+        client.send(Message.ownerChanged(room.getOwner().getUserName()));
+        client.send(Message.ruleState(room.getRuleState()));
+
         for (ClientHandler existing : room.getClients()) {
             existing.send(Message.join(userName));
         }
@@ -181,13 +189,15 @@ public class Server extends JFrame {
         return true;
     }
 
-    // 클라이언트 퇴장
     synchronized void removeClient(ClientHandler client) {
+
         Room room = client.getRoom();
 
         if (room == null) {
             return;
         }
+
+        ClientHandler previousOwner = room.getOwner();
 
         room.removeClient(client);
         client.setRoom(null);
@@ -196,20 +206,36 @@ public class Server extends JFrame {
             existing.send(Message.leave(client.getUserName()));
         }
 
+        if (previousOwner != room.getOwner() && room.getOwner() != null) {
+            Message ownerChanged =
+                Message.ownerChanged(room.getOwner().getUserName());
+
+            for (ClientHandler existing : room.getClients()) {
+                existing.send(ownerChanged);
+            }
+        }
+
+        if (!room.isEmpty()) {
+            broadcastRuleState(
+                room, Message.Type.RULE_STATE, room.getRuleState()
+            );
+        }
+
         appendText(
             "[" + room.getRoomName() + "] "
             + client.getUserName() + " left."
         );
 
-        // 빈 방 삭제
         if (room.isEmpty()) {
             rooms.remove(room.getRoomName());
+            room.close();
+
             appendText("Room deleted: " + room.getRoomName());
         }
     }
 
-    // 메시지 처리
     synchronized void handle(Message message, ClientHandler sender) {
+
         if (message == null || sender == null) {
             return;
         }
@@ -223,6 +249,10 @@ public class Server extends JFrame {
         switch (message.getType()) {
 
             case CHANGE -> {
+                if (!room.canDraw(sender)) {
+                    return;
+                }
+
                 if (message.getOperation() == null
                         || message.getUndoOperation() == null) {
                     return;
@@ -235,6 +265,10 @@ public class Server extends JFrame {
             }
 
             case UNDO -> {
+                if (!room.canDraw(sender)) {
+                    return;
+                }
+
                 Message change = room.getUndoStack().poll();
 
                 if (change != null) {
@@ -244,11 +278,43 @@ public class Server extends JFrame {
             }
 
             case REDO -> {
+                if (!room.canDraw(sender)) {
+                    return;
+                }
+
                 Message change = room.getRedoStack().poll();
 
                 if (change != null) {
                     room.getUndoStack().push(change);
                     broadcast(room, change.getOperation());
+                }
+            }
+
+            case SET_RULE -> {
+                if (room.setRule(sender, message.getRuleConfig())) {
+                    for (ClientHandler client : room.getClients()) {
+                        client.send(
+                            Message.ruleChanged(room.getRuleConfig())
+                        );
+                    }
+
+                    broadcastRuleState(
+                        room, Message.Type.RULE_STATE, room.getRuleState()
+                    );
+                }
+            }
+
+            case SET_DRAW_PERMISSION -> {
+                if (room.setDrawPermission(
+                        sender,
+                        message.getTargetName(),
+                        message.isDrawAllowed())) {
+
+                    broadcastRuleState(
+                        room,
+                        Message.Type.DRAW_PERMISSION_CHANGED,
+                        room.getRuleState()
+                    );
                 }
             }
 
@@ -265,6 +331,7 @@ public class Server extends JFrame {
                     }
                 }
             }
+
             case CHAT -> {
                 if (message.getChatText() == null
                         || message.getChatText().isBlank()) {
@@ -278,53 +345,55 @@ public class Server extends JFrame {
                     message.getChatText().trim(),
                     targetName
                 );
-                // 일반 채팅
+
                 if (targetName == null) {
                     for (ClientHandler client : room.getClients()) {
                         client.send(chatMessage);
                     }
-                }
-                // 귓속말
-                else {
-                    // 자기 자신에게 귓속말 금지
+                } else {
                     if (targetName.isBlank()
                             || targetName.equalsIgnoreCase(sender.getUserName())) {
                         return;
                     }
+
                     ClientHandler target = null;
-                    // 같은 방에 있는 수신자인지 확인
+
                     for (ClientHandler client : room.getClients()) {
                         if (client.getUserName().equalsIgnoreCase(targetName)) {
                             target = client;
                             break;
                         }
                     }
-                    // 존재하지 않는 사용자라면 무시
+
                     if (target == null) {
                         return;
                     }
-                    // 발신자와 수신자에게만 전달
+
                     sender.send(chatMessage);
                     target.send(chatMessage);
                 }
             }
+
             case TRANSFER_OWNER -> {
-                // 현재 방장만 위임 가능
                 if (room.getOwner() != sender) {
                     return;
                 }
+
                 String targetName = message.getTargetName();
+
                 if (targetName == null || targetName.isBlank()) {
                     return;
                 }
+
                 ClientHandler target = null;
-                // 같은 방에 있는 참여자인지 확인
+
                 for (ClientHandler client : room.getClients()) {
                     if (client.getUserName().equalsIgnoreCase(targetName)) {
                         target = client;
                         break;
                     }
                 }
+
                 if (target == null || target == sender) {
                     return;
                 }
@@ -333,7 +402,6 @@ public class Server extends JFrame {
                     Message ownerChanged =
                         Message.ownerChanged(target.getUserName());
 
-                    // 방의 모든 참여자에게 변경 사실 전달
                     for (ClientHandler client : room.getClients()) {
                         client.send(ownerChanged);
                     }
@@ -345,12 +413,39 @@ public class Server extends JFrame {
                     );
                 }
             }
+
             default -> {
             }
         }
     }
 
-    // 해당 방에만 작업 전달
+    private void broadcastRuleState(
+            Room room,
+            Message.Type type,
+            RuleState state) {
+
+        if (room == null || room.isEmpty()) {
+            return;
+        }
+
+        Message message;
+
+        switch (type) {
+            case TURN_CHANGED ->
+                message = Message.turnChanged(state);
+
+            case DRAW_PERMISSION_CHANGED ->
+                message = Message.drawPermissionChanged(state);
+
+            default ->
+                message = Message.ruleState(state);
+        }
+
+        for (ClientHandler client : room.getClients()) {
+            client.send(message);
+        }
+    }
+
     private void broadcast(Room room, Operation operation) {
 
         switch (operation.getKind()) {
