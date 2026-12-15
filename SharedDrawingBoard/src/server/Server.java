@@ -52,15 +52,6 @@ public class Server extends JFrame {
         textArea.setEditable(false);
         scrollPane.setViewportView(textArea);
 
-        JLabel lblPort = new JLabel("Port Number");
-        lblPort.setBounds(12, 264, 87, 26);
-        contentPane.add(lblPort);
-
-        txtPortNumber = new JTextField(Message.PORT);
-        txtPortNumber.setHorizontalAlignment(SwingConstants.CENTER);
-        txtPortNumber.setBounds(111, 264, 199, 26);
-        contentPane.add(txtPortNumber);
-
         btnServerStart = new JButton("Server Start");
         btnServerStart.setBounds(12, 300, 300, 35);
         contentPane.add(btnServerStart);
@@ -70,7 +61,7 @@ public class Server extends JFrame {
 
     private void startServer() {
         try {
-            int port = Integer.parseInt(txtPortNumber.getText());
+            int port = Integer.parseInt(Message.PORT);
 
             if (port < 49152 || port > 65535) {
                 throw new NumberFormatException();
@@ -89,7 +80,7 @@ public class Server extends JFrame {
 
         } catch (NumberFormatException e) {
             JOptionPane.showMessageDialog(
-                this, "포트 번호는 49152~65535 사이로 입력해주세요."
+                this, "포트 번호가 잘못 입력되었습니다"
             );
         } catch (IOException e) {
             appendText("Server Start Failed: " + e.getMessage());
@@ -283,7 +274,6 @@ public class Server extends JFrame {
                     }
                 }
             }
-
             case CHAT -> {
                 if (message.getChatText() == null
                         || message.getChatText().isBlank()) {
