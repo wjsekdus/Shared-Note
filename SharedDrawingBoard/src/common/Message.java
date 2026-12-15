@@ -21,7 +21,8 @@ public final class Message implements Serializable {
         ROOM_LIST_REQUEST, ROOM_LIST,
         JOIN, JOIN_ACCEPTED, JOIN_REJECTED,
         CHANGE, UNDO, REDO, APPLY, LEAVE,
-        CURSOR_MOVE, CURSOR_APPLY, CHAT
+        CURSOR_MOVE, CURSOR_APPLY, CHAT,
+        TRANSFER_OWNER, OWNER_CHANGED
     }
 
     private final Type type;
@@ -145,6 +146,20 @@ public final class Message implements Serializable {
     public static Message chat(String userName, String chatText, String targetName) {
         return new Message(Type.CHAT, userName, null, false, null,
             null, null, 0, 0, chatText, targetName
+        );
+    }
+ 
+    public static Message transferOwner(String targetName) {  // 방장 위임 요청
+        return new Message(
+            Type.TRANSFER_OWNER, null, null, false, null,
+            null, null, 0, 0, null, targetName
+        );
+    }
+
+    public static Message ownerChanged(String ownerName) {  // 방장 변경 알림
+        return new Message(
+            Type.OWNER_CHANGED, ownerName, null, false, null,
+            null, null, 0, 0, null, null
         );
     }
 

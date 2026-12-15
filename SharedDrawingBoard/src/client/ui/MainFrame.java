@@ -6,6 +6,7 @@ import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JToggleButton;
@@ -17,10 +18,12 @@ import client.core.ObjectManager;
 import client.core.ToolManager;
 import client.network.ServerConnection;
 import common.Feature;
+import common.Message;
 
 import javax.swing.DefaultListModel;
 import javax.swing.JList;
 import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.border.TitledBorder;
 import java.awt.Dimension;
@@ -45,6 +48,8 @@ public class MainFrame extends JFrame {
     private final JList<String> participantList = new JList<>(participantModel);
     private final String myUserName;
     private final ChatPanel chatPanel;
+    private final ServerConnection connection;
+    private String ownerName;
     
     public MainFrame(FeatureRegistry featureRegistry, ObjectManager objectManager,
                      ToolManager toolManager, HistoryManager historyManager, ServerConnection connection, String userName) {
@@ -54,6 +59,7 @@ public class MainFrame extends JFrame {
         this.canvasPanel = new CanvasPanel(objectManager, toolManager, connection);
         this.chatPanel = new ChatPanel(connection, userName);
         this.myUserName = userName;
+        this.connection = connection;
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setSize(1200, 800);
         setLocationRelativeTo(null);
@@ -75,6 +81,17 @@ public class MainFrame extends JFrame {
         panel.setPreferredSize(new Dimension(160, 0));
 
         participantList.setFocusable(false);
+        participantList.setCellRenderer((list, value, index, isSelected, cellHasFocus) -> {
+            JLabel label = new JLabel(value.equalsIgnoreCase(ownerName)? value + " (방장)": value);
+
+            if (isSelected) {
+                label.setOpaque(true);
+                label.setBackground(list.getSelectionBackground());
+                label.setForeground(list.getSelectionForeground());
+            }
+
+            return label;
+        });
         panel.add(new JScrollPane(participantList), BorderLayout.CENTER);
 
 
@@ -82,10 +99,11 @@ public class MainFrame extends JFrame {
 
         JMenuItem whisperItem = new JMenuItem("귓속말하기");
         JMenuItem moveToItem = new JMenuItem();
-
+        JMenuItem transferOwnerItem = new JMenuItem("방장 위임");
+        
         popupMenu.add(whisperItem);
         popupMenu.add(moveToItem);
-
+        popupMenu.add(transferOwnerItem);
 
         // 귓속말하기 선택
         whisperItem.addActionListener(e -> {
@@ -105,7 +123,20 @@ public class MainFrame extends JFrame {
         		canvasPanel.moveToRemoteCursor(targetName);
         	}
         });
+        transferOwnerItem.addActionListener(e -> {
+            String targetName = participantList.getSelectedValue();
+            if (targetName != null
+                    && ownerName.equalsIgnoreCase(myUserName)
+                    && !targetName.equalsIgnoreCase(myUserName)) {
 
+                int result = JOptionPane.showConfirmDialog(this, targetName + "님에게 방장을 위임하시겠습니까?",
+                    "방장 위임", JOptionPane.YES_NO_OPTION
+                );
+                if (result == JOptionPane.YES_OPTION) {
+                    connection.send(Message.transferOwner(targetName));
+                }
+            }
+        });
         // 우클릭 이벤트
         participantList.addMouseListener(new MouseAdapter() {
             @Override
@@ -128,7 +159,7 @@ public class MainFrame extends JFrame {
                 if (index < 0) {
                     return;
                 }
-
+                
                 Rectangle bounds =
                     participantList.getCellBounds(index, index);
 
@@ -138,11 +169,16 @@ public class MainFrame extends JFrame {
 
                 String selectedName = participantModel.getElementAt(index);
                 moveToItem.setText(selectedName + "에게 이동");
-                // 본인에게는 귓속말 불가능
+                
+               
+                // 본인에게는 불가능
                 if (selectedName.equalsIgnoreCase(myUserName)) {
                     return;
                 }
-
+                
+                boolean isOwner = myUserName.equalsIgnoreCase(ownerName);
+            	transferOwnerItem.setVisible(isOwner && !selectedName.equalsIgnoreCase(myUserName));
+            	
                 participantList.setSelectedIndex(index);
                 popupMenu.show(participantList, e.getX(), e.getY());
             }
@@ -178,6 +214,11 @@ public class MainFrame extends JFrame {
     // 사용자가 퇴장했을 때 커서 제거
     public void removeRemoteCursor(String userName) {
         canvasPanel.removeRemoteCursor(userName);
+    }
+    // 방장 변경
+    public void setOwner(String ownerName) {
+        this.ownerName = ownerName;
+        participantList.repaint();
     }
     // 특정 참여자의 커서 위치로 이동
     public void moveToParticipantCursor(String userName) {

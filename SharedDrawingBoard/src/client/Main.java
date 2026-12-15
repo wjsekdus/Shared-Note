@@ -85,6 +85,8 @@ public class Main {
                         message.getTargetName()
                     );
                 }
+                case OWNER_CHANGED ->
+                	frame.setOwner(message.getUserName());
                 default -> {
                 }
             }
