@@ -72,13 +72,17 @@ public class TimedTurnRule implements RoomRule {
                 return;
             }
 
-            currentIndex = (currentIndex + 1) % turnOrder.size();
+            if (config.getTurnOrder() == TimedTurnConfig.TurnOrder.RANDOM) {
+                currentIndex = (int) (Math.random() * turnOrder.size());
+            } else {
+                currentIndex = (currentIndex + 1) % turnOrder.size();
+            }
+
             state = getState();
         }
 
         stateListener.accept(Message.Type.TURN_CHANGED, state);
     }
-
     @Override
     public synchronized void stop() {
 

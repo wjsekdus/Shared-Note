@@ -28,7 +28,7 @@ public class ChatPanel extends JPanel {
     private final String myUserName;
 
     private final JTextPane chatArea = new JTextPane();
-    private final JTextField inputField = new JTextField();
+    private final JTextArea inputField = new JTextArea(1, 15);
 
     // 현재 귓속말 대상
     private String whisperTarget = null;
@@ -61,14 +61,17 @@ public class ChatPanel extends JPanel {
         whisperPanel.setVisible(false);
 
         inputPanel.add(whisperPanel, BorderLayout.NORTH);
-        inputPanel.add(inputField, BorderLayout.CENTER);
+        inputField.setLineWrap(true);
+        inputField.setWrapStyleWord(true);
+
+        inputPanel.add(new JScrollPane(inputField), BorderLayout.CENTER);
         inputPanel.add(sendButton, BorderLayout.EAST);
 
         add(inputPanel, BorderLayout.SOUTH);
 
         // 이벤트
         sendButton.addActionListener(e -> sendMessage());
-        inputField.addActionListener(e -> sendMessage());
+        //inputField.addActionListener(e -> sendMessage());
         cancelButton.addActionListener(e -> cancelWhisper());
     }
 
