@@ -47,7 +47,18 @@ public class CanvasPanel extends JPanel {
     private Point pointer;
 
     private boolean drawingAllowed = true;
-
+    
+    private final Map<String, Color> cursorColors = new HashMap<>();
+    private static final Color[] CURSOR_PALETTE = {
+        Color.RED,
+        Color.BLUE,
+        Color.GREEN,
+        Color.MAGENTA,
+        Color.ORANGE,
+        Color.CYAN,
+        Color.PINK,
+        Color.YELLOW
+    };
     public CanvasPanel(
             ObjectManager objectManager,
             ToolManager toolManager,
@@ -298,11 +309,7 @@ public class CanvasPanel extends JPanel {
 
             Graphics2D g2 = (Graphics2D) world.create();
 
-            Color cursorColor = Color.getHSBColor(
-                (userName.hashCode() & 0x7fffffff) % 360 / 360f,
-                0.8f,
-                0.8f
-            );
+            Color cursorColor = getCursorColor(userName);
 
             g2.setColor(cursorColor);
             g2.fillOval(point.x - 5, point.y - 5, 10, 10);
@@ -337,7 +344,15 @@ public class CanvasPanel extends JPanel {
             }
         }
     }
+    private Color getCursorColor(String userName) {
 
+        return cursorColors.computeIfAbsent(
+            userName,
+            name -> CURSOR_PALETTE[
+                cursorColors.size() % CURSOR_PALETTE.length
+            ]
+        );
+    }
     private void sendCursorPosition() {
 
         if (pointer != null) {
@@ -356,9 +371,9 @@ public class CanvasPanel extends JPanel {
         remoteCursors.put(userName, new Point(x, y));
         repaint();
     }
-
     public void removeRemoteCursor(String userName) {
         remoteCursors.remove(userName);
+        cursorColors.remove(userName);
         repaint();
     }
 
