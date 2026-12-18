@@ -46,6 +46,9 @@ public class PenFeature implements Feature {
 
     @Override
     public CanvasObject decodeObject(String id, String data) {
-        return StrokeObject.decode(id, data);
+        return switch (data.split(",", 2)[0]) {
+            case "LINE", "RECT", "OVAL", "TRIANGLE" -> client.feature.shape.ShapeFeature.legacy(id, data);
+            default -> StrokeObject.decode(id, data);
+        };
     }
 }

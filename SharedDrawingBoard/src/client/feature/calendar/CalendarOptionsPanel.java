@@ -20,10 +20,13 @@ import com.github.lgooddatepicker.components.DatePickerSettings;
 public class CalendarOptionsPanel extends JPanel {
 
     private final DatePicker monthPicker;
+    final JToggleButton move = new JToggleButton("이동");
+    final JToggleButton transform = new JToggleButton("회전");
     private final JToggleButton eraserButton = new JToggleButton("지우개");
 
     public CalendarOptionsPanel() {
         super(new FlowLayout(FlowLayout.LEFT));
+        transform.setToolTipText("객체 가장자리를 잡고 중심 주위로 드래그하세요.");
 
         DatePickerSettings settings = new DatePickerSettings(Locale.KOREAN);
         settings.setAllowEmptyDates(false);
@@ -33,7 +36,7 @@ public class CalendarOptionsPanel extends JPanel {
         add(new JLabel("모드:"));
         JToggleButton insertButton = new JToggleButton("삽입", true);
         ButtonGroup modeGroup = new ButtonGroup();
-        for (JToggleButton button : new JToggleButton[] { insertButton, eraserButton }) {
+        for (JToggleButton button : new JToggleButton[] { insertButton, move, transform, eraserButton }) {
             modeGroup.add(button);
             add(button);
         }

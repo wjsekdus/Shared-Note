@@ -1,5 +1,6 @@
 package client.feature.table;
 
+import client.feature.support.Transform;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -25,7 +26,7 @@ public class TableObject implements CanvasObject {
 
     /** 새 표의 칸 크기(픽셀). */
     public static final int DEFAULT_CELL_WIDTH = 100;
-    public static final int DEFAULT_CELL_HEIGHT = 28;
+    public static final int DEFAULT_CELL_HEIGHT = 48;
     /** 칸 크기의 허용 범위(픽셀). */
     public static final int MIN_CELL_WIDTH = 30;
     public static final int MAX_CELL_WIDTH = 400;
@@ -80,7 +81,7 @@ public class TableObject implements CanvasObject {
         if (cellWidth < MIN_CELL_WIDTH || cellWidth > MAX_CELL_WIDTH
                 || cellHeight < MIN_CELL_HEIGHT || cellHeight > MAX_CELL_HEIGHT
                 || rows < MIN_COUNT || rows > MAX_COUNT || cols < MIN_COUNT || cols > MAX_COUNT
-                || parts.length != 6 + rows * cols) {
+                || (parts.length != 6 + rows * cols && parts.length != 8 + rows * cols)) {
             throw new IllegalArgumentException("잘못된 표 데이터입니다.");
         }
         String[][] cells = new String[rows][cols];
@@ -90,7 +91,20 @@ public class TableObject implements CanvasObject {
                 cells[r][c] = new String(Base64.getDecoder().decode(encoded), StandardCharsets.UTF_8);
             }
         }
-        return new TableObject(id, x, y, cellWidth, cellHeight, cells);
+        var result = new TableObject(id, x, y, cellWidth, cellHeight, cells);
+        if (parts.length > 6 + rows * cols) {
+            result.transform = new Transform(Integer.parseInt(parts[6 + rows * cols]), 100);
+            String[] styles = parts[7 + rows * cols].split(";");
+            result.style = TableStyle.parse(styles[0]);
+            for (int i = 1; i < styles.length; i++) {
+                String[] values = styles[i].split(":");
+                int key = Integer.parseInt(values[0]);
+                if (!result.hasCell(key / MAX_COUNT, key % MAX_COUNT)) throw new IllegalArgumentException();
+                if (!values[1].equals("-")) result.inks.put(key, new Color(Integer.parseInt(values[1])));
+                if (!values[2].equals("-")) result.fills.put(key, new Color(Integer.parseInt(values[2])));
+            }
+        }
+        return result;
     }
 
     private static String[][] emptyCells(int rows, int cols) {
@@ -148,8 +162,8 @@ public class TableObject implements CanvasObject {
 
     /** 칸 크기만 바꾼 표. 크기는 허용 범위로 맞춘다. */
     TableObject withCellSize(int width, int height) {
-        return new TableObject(id, x, y, clamp(width, MIN_CELL_WIDTH, MAX_CELL_WIDTH),
-                clamp(height, MIN_CELL_HEIGHT, MAX_CELL_HEIGHT), cells);
+        return copy(new TableObject(id, x, y, clamp(width, MIN_CELL_WIDTH, MAX_CELL_WIDTH),
+                clamp(height, MIN_CELL_HEIGHT, MAX_CELL_HEIGHT), cells), transform);
     }
 
     private static int clamp(int value, int min, int max) {
@@ -168,7 +182,7 @@ public class TableObject implements CanvasObject {
     TableObject withCell(int row, int col, String text) {
         String[][] next = copyOf(cells);
         next[row][col] = text;
-        return new TableObject(id, x, y, cellWidth, cellHeight, next);
+        return copy(new TableObject(id, x, y, cellWidth, cellHeight, next), transform);
     }
 
     /** 맨 아래에 빈 행을 더한 표. 이미 최대면 그대로(같은 내용). */
@@ -179,7 +193,7 @@ public class TableObject implements CanvasObject {
         String[][] next = new String[getRows() + 1][];
         System.arraycopy(copyOf(cells), 0, next, 0, getRows());
         next[getRows()] = emptyCells(1, getCols())[0];
-        return new TableObject(id, x, y, cellWidth, cellHeight, next);
+        return copy(new TableObject(id, x, y, cellWidth, cellHeight, next), transform);
     }
 
     /** 맨 아래 행을 뺀 표. 이미 최소면 그대로. */
@@ -189,7 +203,7 @@ public class TableObject implements CanvasObject {
         }
         String[][] next = new String[getRows() - 1][];
         System.arraycopy(copyOf(cells), 0, next, 0, next.length);
-        return new TableObject(id, x, y, cellWidth, cellHeight, next);
+        return copy(new TableObject(id, x, y, cellWidth, cellHeight, next), transform);
     }
 
     /** 맨 오른쪽에 빈 열을 더한 표. 이미 최대면 그대로. */
@@ -202,7 +216,7 @@ public class TableObject implements CanvasObject {
             System.arraycopy(cells[r], 0, next[r], 0, getCols());
             next[r][getCols()] = "";
         }
-        return new TableObject(id, x, y, cellWidth, cellHeight, next);
+        return copy(new TableObject(id, x, y, cellWidth, cellHeight, next), transform);
     }
 
     /** 맨 오른쪽 열을 뺀 표. 이미 최소면 그대로. */
@@ -214,7 +228,7 @@ public class TableObject implements CanvasObject {
         for (int r = 0; r < getRows(); r++) {
             System.arraycopy(cells[r], 0, next[r], 0, next[r].length);
         }
-        return new TableObject(id, x, y, cellWidth, cellHeight, next);
+        return copy(new TableObject(id, x, y, cellWidth, cellHeight, next), transform);
     }
 
     @Override
@@ -238,15 +252,83 @@ public class TableObject implements CanvasObject {
                 sb.append(',').append(Base64.getEncoder().encodeToString(cell.getBytes(StandardCharsets.UTF_8)));
             }
         }
+        sb.append(',').append(transform.angle()).append(',').append(style.encode());
+        var keys = new java.util.TreeSet<>(inks.keySet());
+        keys.addAll(fills.keySet());
+        for (int key : keys) {
+            sb.append(';').append(key).append(':').append(inks.containsKey(key) ? inks.get(key).getRGB() : "-")
+                    .append(':').append(fills.containsKey(key) ? fills.get(key).getRGB() : "-");
+        }
         return sb.toString();
     }
 
     @Override
-    public void draw(Graphics2D g) {
-        g.setColor(Color.WHITE);
+    public void draw(Graphics2D source) {
+        Graphics2D g = (Graphics2D) source.create();
+        g.transform(transform.matrix(x, y));
+        try { paint(g); } finally { g.dispose(); }
+    }
+
+    Transform transform = Transform.IDENTITY;
+    TableStyle style = TableStyle.DEFAULT;
+    // 고정 폭 키를 써서 열 개수가 바뀌어도 셀 주소를 유지한다.
+    private final java.util.Map<Integer, Color> inks = new java.util.HashMap<>();
+    private final java.util.Map<Integer, Color> fills = new java.util.HashMap<>();
+
+    boolean hasCell(int r, int c) {
+        return r >= 0 && c >= 0 && r < getRows() && c < getCols();
+    }
+
+    Color ink(int r, int c) { return inks.getOrDefault(r * MAX_COUNT + c, style.ink()); }
+    Color fill(int r, int c) { return fills.getOrDefault(r * MAX_COUNT + c, style.background()); }
+
+    TableObject withColors(int r, int c, Color ink, Color fill, boolean reset) {
+        if (!hasCell(r, c)) return this;
+        TableObject result = rotated(transform);
+        int key = r * MAX_COUNT + c;
+        if (reset) {
+            result.inks.remove(key);
+            result.fills.remove(key);
+        } else {
+            if (ink != null) result.inks.put(key, ink);
+            if (fill != null) result.fills.put(key, fill);
+        }
+        return result;
+    }
+
+    TableObject styled(TableStyle next, boolean allInk, boolean allFill) {
+        TableObject result = rotated(transform);
+        result.style = next;
+        if (allInk) result.inks.clear();
+        if (allFill) result.fills.clear();
+        return result;
+    }
+
+    java.awt.Point local(int px, int py) {
+        return transform.local(x, y, px, py);
+    }
+
+    TableObject rotated(Transform rotation) {
+        return copy(new TableObject(id, x, y, cellWidth, cellHeight, cells), rotation);
+    }
+
+    private TableObject copy(TableObject result, Transform rotation) {
+        result.transform = rotation;
+        result.style = style;
+        inks.forEach((key, color) -> {
+            if (result.hasCell(key / MAX_COUNT, key % MAX_COUNT)) result.inks.put(key, color);
+        });
+        fills.forEach((key, color) -> {
+            if (result.hasCell(key / MAX_COUNT, key % MAX_COUNT)) result.fills.put(key, color);
+        });
+        return result;
+    }
+
+    private void paint(Graphics2D g) {
+        g.setColor(style.background());
         g.fillRect(x, y, getWidth(), getHeight());
 
-        g.setColor(Color.BLACK);
+        g.setColor(style.border());
         for (int r = 0; r <= getRows(); r++) {
             g.drawLine(x, line(y, r, cellHeight), x + getWidth() - 1, line(y, r, cellHeight));
         }
@@ -254,9 +336,8 @@ public class TableObject implements CanvasObject {
             g.drawLine(line(x, c, cellWidth), y, line(x, c, cellWidth), y + getHeight() - 1);
         }
 
-        g.setFont(CELL_FONT);
-        FontMetrics fm = g.getFontMetrics();
-        int baseline = (cellHeight - fm.getHeight()) / 2 + fm.getAscent();
+        g.setFont(style.font());
+        g.setColor(style.ink());
         for (int r = 0; r < getRows(); r++) {
             for (int c = 0; c < getCols(); c++) {
                 // 칸보다 긴 글자는 칸 경계에서 잘라 옆 칸을 침범하지 않게 한다.
@@ -266,7 +347,11 @@ public class TableObject implements CanvasObject {
                 int left = line(x, c, cellWidth) + 1;
                 int top = line(y, r, cellHeight) + 1;
                 cellGraphics.clipRect(left, top, line(x, c + 1, cellWidth) - left, line(y, r + 1, cellHeight) - top);
-                cellGraphics.drawString(cells[r][c], cellX + PADDING, cellY + baseline);
+                cellGraphics.setColor(fill(r, c));
+                cellGraphics.fillRect(left, top, cellWidth, cellHeight);
+                cellGraphics.setColor(ink(r, c));
+                client.feature.support.CellLines.draw(cellGraphics, cells[r][c], cellX + PADDING,
+                        cellY + 1, cellWidth - 2 * PADDING, cellHeight - 2);
                 cellGraphics.dispose();
             }
         }
@@ -280,6 +365,19 @@ public class TableObject implements CanvasObject {
 
     @Override
     public boolean contains(int px, int py) {
+        var p = local(px, py);
+        px = p.x;
+        py = p.y;
         return px >= x && px < x + getWidth() && py >= y && py < y + getHeight();
+    }
+
+    java.awt.geom.Point2D center() {
+        return transform.center(x, y, getWidth(), getHeight());
+    }
+
+    TableObject turned(int delta) {
+        var copy = rotated(transform.turned(delta));
+        Transform.align(copy, center(), copy.center());
+        return copy;
     }
 }

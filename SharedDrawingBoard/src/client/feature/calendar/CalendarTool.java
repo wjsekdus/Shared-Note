@@ -24,7 +24,7 @@ import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
 import javax.swing.JPopupMenu;
-import javax.swing.JTextField;
+import javax.swing.JTextArea;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -46,7 +46,7 @@ import common.Tool;
 
 /**
  * 빈 곳을 클릭하면 그 자리에 새 달력을 넣고, 기존 달력을 클릭하면 그 위치에 달력 선택 창(CalendarPanel)을 띄운다.
- * 선택 창에서 날짜를 고르면 옆에 그 날짜의 일정 입력칸이 열리고, Enter 로 확정하면 수정 작업 하나를 서버에 보낸다.
+ * 선택 창에서 날짜를 고르면 옆에 그 날짜의 일정 입력칸이 열리고, Ctrl+Enter 로 확정하면 수정 작업 하나를 서버에 보낸다.
  * 선택 창에서 달을 바꾸면 그때마다 달력이 보여 주는 달을 바꾸는 수정 작업을 보낸다.
  * Esc 는 입력 중인 내용을 버리고 닫고, 캔버스의 다른 곳 클릭·다른 도구 선택은 입력 중인 내용을 확정하고 닫는다.
  * 지우개 모드에서는 클릭하거나 드래그로 지나간 달력만 통째로 지운다.
@@ -66,7 +66,7 @@ public class CalendarTool implements Tool {
     /** 열려 있는 달력 선택 창. 없으면 null. */
     private CalendarPanel panel;
     /** 일정을 입력 중인 칸. 없으면 null. */
-    private JTextField entryField;
+    private JTextArea entryField;
     /** 입력칸이 가리키는 날짜. */
     private LocalDate entryDate;
     /** 선택 창이 가리키는 달력의 ID. 수정할 때마다 이 ID로 최신 달력을 다시 찾는다. */
@@ -80,6 +80,8 @@ public class CalendarTool implements Tool {
     private PropertyChangeListener focusListener;
     private HierarchyListener optionsListener;
     private Timer pollTimer;
+    private final client.feature.support.MoveDrag move = new client.feature.support.MoveDrag();
+    private final client.feature.support.RotationDrag rotation = new client.feature.support.RotationDrag();
     private boolean erasing;
     /** 크기 조절 드래그 중인 달력의 ID. 드래그 중이 아니면 null. */
     private String resizeId;
@@ -101,6 +103,18 @@ public class CalendarTool implements Tool {
         // 선택 창이 열려 있을 때 캔버스를 누르면 지금 입력을 확정하고 닫는다. 이번 클릭으로는 새로 열지 않는다.
         if (panel != null) {
             closePanel(true);
+            return;
+        }
+        if (options.move.isSelected()) {
+            move.begin(findCalendarAt(e.getX(), e.getY()), e);
+            return;
+        }
+        if (options.transform.isSelected()) {
+            CalendarObject selected = findCalendarAt(e.getX(), e.getY());
+            if (selected != null) {
+                var current = pending.effective(selected);
+                rotation.begin(current, current.center(), e);
+            }
             return;
         }
         erasing = options.isEraserMode();
@@ -126,6 +140,8 @@ public class CalendarTool implements Tool {
 
     @Override
     public void mouseDragged(MouseEvent e) {
+        if (rotation.drag(e)) return;
+        if (move.drag(e)) return;
         if (erasing) {
             eraseAt(e.getX(), e.getY());
         } else if (resizeId != null) {
@@ -136,6 +152,20 @@ public class CalendarTool implements Tool {
 
     @Override
     public void mouseReleased(MouseEvent e) {
+        var turn = rotation.finish(e);
+        if (turn != null) {
+            pending.submit(turn.id(), current -> current.turned(turn.degrees()));
+            return;
+        }
+        var change = move.finish(e);
+        if (change != null) {
+            pending.submit(change.id(), current -> {
+                var moved = current.rotated(current.transform);
+                moved.move(change.dx(), change.dy());
+                return moved;
+            });
+            return;
+        }
         erasing = false;
         if (resizeId == null) {
             return;
@@ -158,7 +188,9 @@ public class CalendarTool implements Tool {
     /** 크기 조절 중인 달력의 모서리를 (px, py)로 끌었을 때의 모양. 달력이 지워졌으면 null. */
     private CalendarObject resizedAt(int px, int py) {
         if (objectManager.getObjectById(resizeId) instanceof CalendarObject current) {
-            return pending.effective(current).withCornerAt(px, py);
+            var base = pending.effective(current);
+            var p = base.local(px, py);
+            return base.withCornerAt(p.x, p.y);
         }
         return null;
     }
@@ -179,21 +211,25 @@ public class CalendarTool implements Tool {
     /** 지우개 모드가 아니면 모든 달력의 오른쪽 아래에 손잡이를 그리고, 끄는 동안에는 새 윤곽도 보여 준다. */
     @Override
     public void drawPreview(Graphics2D g) {
+        rotation.preview(g);
+        move.preview(g);
         if (options.isEraserMode()) {
             return;
         }
         g.setColor(Color.DARK_GRAY);
         for (CanvasObject object : objectManager.getObjects()) {
             if (object instanceof CalendarObject calendar) {
-                g.fillRect(calendar.handleX(), calendar.handleY(),
-                        CalendarObject.HANDLE_SIZE, CalendarObject.HANDLE_SIZE);
+                g.fill(calendar.transform.matrix(calendar.getX(), calendar.getY())
+                    .createTransformedShape(new java.awt.Rectangle(calendar.handleX(), calendar.handleY(),
+                        CalendarObject.HANDLE_SIZE, CalendarObject.HANDLE_SIZE)));
             }
         }
         if (resizeId != null && resizePreview != null) {
             g.setColor(Color.BLUE);
             g.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, new float[] { 4f, 4f }, 0f));
-            g.drawRect(resizePreview.getX(), resizePreview.getY(),
-                    resizePreview.getWidth(), resizePreview.getHeight());
+            g.draw(resizePreview.transform.matrix(resizePreview.getX(), resizePreview.getY())
+                    .createTransformedShape(new java.awt.Rectangle(resizePreview.getX(), resizePreview.getY(),
+                    resizePreview.getWidth(), resizePreview.getHeight())));
         }
     }
 
@@ -350,16 +386,18 @@ public class CalendarTool implements Tool {
         entryDate = date;
         String entry = pending.effective(current).getEntry(date);
         if (entryField == null) {
-            entryField = new JTextField();
+            entryField = new JTextArea(4, 20);
+            entryField.setLineWrap(true);
+            entryField.setWrapStyleWord(true);
             entryField.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(Color.GRAY),
                     BorderFactory.createEmptyBorder(0, 2, 0, 2)));
-            entryField.setToolTipText("일정을 입력하고 Enter (비우면 삭제)");
-            entryField.addActionListener(e -> {
+            entryField.setToolTipText("일정을 입력하고 Ctrl+Enter (비우면 삭제)");
+            entryField.registerKeyboardAction(e -> {
                 commitEntry();
                 removeEntryField();
                 refreshView();
-            });
+            }, javax.swing.KeyStroke.getKeyStroke("ctrl ENTER"), JComponent.WHEN_FOCUSED);
             // 선택 창 아래에 두되, 캔버스 아래로 나가면 선택 창 위에 둔다.
             JComponent canvas = (JComponent) panel.getParent();
             int height = entryField.getPreferredSize().height;

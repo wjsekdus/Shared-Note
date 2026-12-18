@@ -1,10 +1,11 @@
 package client.feature.text;
 
+import client.feature.support.Transform;
+import javax.swing.text.*;
+import java.awt.font.*;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
-import java.awt.font.FontRenderContext;
-import java.awt.geom.Rectangle2D;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.UUID;
@@ -57,7 +58,16 @@ public class TextObject implements CanvasObject {
         int x = Integer.parseInt(parts[3]);
         int y = Integer.parseInt(parts[4]);
         String text = new String(Base64.getDecoder().decode(parts[5]), StandardCharsets.UTF_8);
-        return new TextObject(id, x, y, text, color, size, style);
+        TextObject result = new TextObject(id, x, y, text, color, size, style);
+        if (parts.length == 9) {
+            result.transform = new Transform(Integer.parseInt(parts[6]), Integer.parseInt(parts[7]));
+            result.runs = parts[8];
+            result.visit((start, end, ink, pt, flags) -> {
+                if (start >= end || end > text.length() || pt < 1 || pt > 72 || flags < 0 || flags > 3)
+                    throw new IllegalArgumentException("텍스트 서식 범위 초과");
+            });
+        }
+        return result;
     }
 
     /** 글자 크기·스타일에 맞는 글꼴. 입력칸도 같은 글꼴을 써서 입력 중 모습과 확정 후 모습을 맞춘다. */
@@ -108,15 +118,86 @@ public class TextObject implements CanvasObject {
     public String encode() {
         // 사용자가 입력한 글자에는 쉼표가 들어갈 수 있으므로 Base64(쉼표 없음)로 바꿔 넣는다.
         String encodedText = Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
-        return color.getRGB() + "," + size + "," + style + "," + x + "," + y + "," + encodedText;
+        return color.getRGB() + "," + size + "," + style + "," + x + "," + y + "," + encodedText + "," + transform.angle() + "," + transform.percent() + "," + runs;
+    }
+
+    Transform transform = Transform.IDENTITY;
+    private String runs = "";
+
+    TextObject transformed(Transform next) {
+        TextObject copy = withContent(text, color, size, style);
+        copy.transform = next;
+        copy.runs = runs;
+        return copy;
+    }
+
+    static SimpleAttributeSet attributes(Color color, int size, int style) {
+        var attrs = new SimpleAttributeSet();
+        StyleConstants.setFontFamily(attrs, Font.DIALOG);
+        StyleConstants.setFontSize(attrs, size);
+        StyleConstants.setBold(attrs, (style & Font.BOLD) != 0);
+        StyleConstants.setItalic(attrs, (style & Font.ITALIC) != 0);
+        StyleConstants.setForeground(attrs, color);
+        return attrs;
+    }
+
+    // 각 구간의 끝 위치와 서식만 전송한다. Swing 문서는 로컬 편집에만 쓴다.
+    TextObject capture(StyledDocument doc, Transform next) {
+        transform = next;
+        StringBuilder data = new StringBuilder();
+        for (int start = 0; start < doc.getLength();) {
+            Element element = doc.getCharacterElement(start);
+            AttributeSet a = element.getAttributes();
+            start = Math.min(doc.getLength(), element.getEndOffset());
+            int flags = (StyleConstants.isBold(a) ? Font.BOLD : 0) | (StyleConstants.isItalic(a) ? Font.ITALIC : 0);
+            data.append(start).append(':').append(StyleConstants.getForeground(a).getRGB())
+                    .append(':').append(StyleConstants.getFontSize(a)).append(':').append(flags).append(';');
+        }
+        runs = data.toString();
+        return this;
+    }
+
+    void restore(StyledDocument doc) {
+        visit((start, end, ink, pt, flags) ->
+                doc.setCharacterAttributes(start, end - start, attributes(ink, pt, flags), true));
+    }
+
+    private interface Visitor {
+        void apply(int start, int end, Color ink, int pt, int flags);
+    }
+
+    private void visit(Visitor visitor) {
+        if (runs.isEmpty()) {
+            visitor.apply(0, text.length(), color, size, style);
+            return;
+        }
+        int start = 0;
+        for (String run : runs.split(";")) {
+            String[] p = run.split(":");
+            int end = Integer.parseInt(p[0]);
+            visitor.apply(start, end, new Color(Integer.parseInt(p[1]), true),
+                    Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+            start = end;
+        }
+    }
+
+    private TextLayout layout() {
+        var value = new java.text.AttributedString(text);
+        visit((start, end, ink, pt, flags) -> {
+            value.addAttribute(TextAttribute.FONT, fontOf(pt, flags), start, end);
+            value.addAttribute(TextAttribute.FOREGROUND, ink, start, end);
+        });
+        return new TextLayout(value.getIterator(), FRC);
     }
 
     @Override
-    public void draw(Graphics2D g) {
-        Font font = fontOf(size, style);
-        g.setFont(font);
-        g.setColor(color);
-        g.drawString(text, x, y + g.getFontMetrics(font).getAscent());
+    public void draw(Graphics2D source) {
+        if (text.isEmpty()) return;
+        Graphics2D g = (Graphics2D) source.create();
+        g.transform(transform.matrix(x, y));
+        TextLayout line = layout();
+        line.draw(g, x, y + line.getAscent());
+        g.dispose();
     }
 
     @Override
@@ -127,9 +208,21 @@ public class TextObject implements CanvasObject {
 
     @Override
     public boolean contains(int px, int py) {
-        Font font = fontOf(size, style);
-        Rectangle2D bounds = font.getStringBounds(text, FRC);
-        double height = font.getLineMetrics(text, FRC).getHeight();
-        return px >= x && px <= x + bounds.getWidth() && py >= y && py <= y + height;
+        if (text.isEmpty()) return false;
+        var point = transform.local(x, y, px, py);
+        TextLayout line = layout();
+        return point.x >= x && point.x <= x + line.getAdvance() && point.y >= y
+                && point.y <= y + line.getAscent() + line.getDescent();
+    }
+
+    java.awt.geom.Point2D center() {
+        TextLayout line = layout();
+        return transform.center(x, y, line.getAdvance(), line.getAscent() + line.getDescent());
+    }
+
+    TextObject turned(int delta) {
+        var copy = transformed(transform.turned(delta));
+        Transform.align(copy, center(), copy.center());
+        return copy;
     }
 }

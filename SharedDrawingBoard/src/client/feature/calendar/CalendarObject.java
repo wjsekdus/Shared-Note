@@ -1,5 +1,6 @@
 package client.feature.calendar;
 
+import client.feature.support.Transform;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -75,7 +76,7 @@ public class CalendarObject implements CanvasObject {
     /** encode() 결과("x,y,yyyy-MM,칸너비,칸높이,날짜:Base64일정;날짜:Base64일정")와 ID로 달력을 다시 만든다. */
     static CalendarObject decode(String id, String data) {
         String[] parts = data.split(",", -1);
-        if (parts.length != 6) {
+        if (parts.length != 6 && parts.length != 7) {
             throw new IllegalArgumentException("달력 데이터 형식이 올바르지 않습니다: " + data);
         }
         int x = Integer.parseInt(parts[0]);
@@ -94,7 +95,12 @@ public class CalendarObject implements CanvasObject {
                         new String(Base64.getDecoder().decode(pair[1]), StandardCharsets.UTF_8));
             }
         }
-        return new CalendarObject(id, x, y, month, cellW, cellH, entries);
+        var result = new CalendarObject(id, x, y, month, cellW, cellH, entries);
+        if (parts.length > 6) {
+            result.transform = new Transform(Integer.parseInt(parts[6]), 100);
+
+        }
+        return result;
     }
 
     /** 같은 ID·위치·다른 날짜 일정을 유지하고 한 날짜의 일정만 바꾼 달력. 글자가 비어 있으면 그 날짜 일정을 지운다. */
@@ -105,18 +111,18 @@ public class CalendarObject implements CanvasObject {
         } else {
             changed.put(date, text);
         }
-        return new CalendarObject(id, x, y, month, cellW, cellH, changed);
+        return copy(new CalendarObject(id, x, y, month, cellW, cellH, changed), transform);
     }
 
     /** 같은 ID·위치·일정을 유지하고 표시하는 달만 바꾼 달력. */
     CalendarObject withMonth(YearMonth newMonth) {
-        return new CalendarObject(id, x, y, newMonth, cellW, cellH, entries);
+        return copy(new CalendarObject(id, x, y, newMonth, cellW, cellH, entries), transform);
     }
 
     /** 같은 ID·위치·일정·달을 유지하고 칸 크기만 바꾼 달력. 범위 밖 값은 범위 안으로 맞춘다. */
     CalendarObject withCellSize(int newW, int newH) {
-        return new CalendarObject(id, x, y, month, clamp(newW, MIN_CELL_W, MAX_CELL_W),
-                clamp(newH, MIN_CELL_H, MAX_CELL_H), entries);
+        return copy(new CalendarObject(id, x, y, month, clamp(newW, MIN_CELL_W, MAX_CELL_W),
+                clamp(newH, MIN_CELL_H, MAX_CELL_H), entries), transform);
     }
 
     /** 오른쪽 아래 모서리를 캔버스 좌표 (px, py)로 끌었을 때의 달력. 전체 크기에서 칸 크기를 거꾸로 구한다. */
@@ -140,6 +146,9 @@ public class CalendarObject implements CanvasObject {
 
     /** (px, py)가 오른쪽 아래 크기 조절 손잡이 위인지. */
     boolean handleContains(int px, int py) {
+        var p = local(px, py);
+        px = p.x;
+        py = p.y;
         return px >= x + width() - HANDLE_SIZE && px <= x + width()
                 && py >= y + height() - HANDLE_SIZE && py <= y + height();
     }
@@ -199,7 +208,7 @@ public class CalendarObject implements CanvasObject {
             items.append(entry.getKey()).append(':')
                     .append(Base64.getEncoder().encodeToString(entry.getValue().getBytes(StandardCharsets.UTF_8)));
         }
-        return x + "," + y + "," + MONTH_FORMAT.format(month) + "," + cellW + "," + cellH + "," + items;
+        return x + "," + y + "," + MONTH_FORMAT.format(month) + "," + cellW + "," + cellH + "," + items + "," + transform.angle();
     }
 
     /** 이 달의 날짜 칸 줄 수 (4~6). 일요일 시작 기준. */
@@ -217,7 +226,30 @@ public class CalendarObject implements CanvasObject {
     }
 
     @Override
-    public void draw(Graphics2D g) {
+    public void draw(Graphics2D source) {
+        Graphics2D g = (Graphics2D) source.create();
+        g.transform(transform.matrix(x, y));
+        try { paint(g); } finally { g.dispose(); }
+    }
+
+    Transform transform = Transform.IDENTITY;
+
+
+    java.awt.Point local(int px, int py) {
+        return transform.local(x, y, px, py);
+    }
+
+    CalendarObject rotated(Transform rotation) {
+        return copy(new CalendarObject(id, x, y, month, cellW, cellH, entries), rotation);
+    }
+
+    private CalendarObject copy(CalendarObject result, Transform rotation) {
+        result.transform = rotation;
+
+        return result;
+    }
+
+    private void paint(Graphics2D g) {
         g.setColor(Color.WHITE);
         g.fillRect(x, y, width(), height());
 
@@ -265,35 +297,20 @@ public class CalendarObject implements CanvasObject {
                 int bandH = cy + cellH - 1 - bandTop;
                 float size = 11f;
                 FontMetrics em = g.getFontMetrics(entryFont);
-                while (size > 6f && em.getHeight() > bandH) {
+                while (size > 6f && em.getHeight() * entry.lines().count() > bandH) {
                     size -= 1f;
                     em = g.getFontMetrics(entryFont.deriveFont(size));
                 }
                 g.setFont(entryFont.deriveFont(size));
                 g.setColor(Color.DARK_GRAY);
-                // 칸 안에 들어가도록 줄바꿈은 공백으로 바꾸고 넘치는 글자는 …로 줄인다.
-                String line = fit(entry.replaceAll("\\s+", " ").strip(), em, cellW - 8);
                 Shape oldClip = g.getClip();
                 g.clipRect(cx + 1, bandTop, cellW - 2, Math.max(bandH, 0));
-                g.drawString(line, cx + 4, bandTop + Math.max(0, (bandH - em.getHeight()) / 2) + em.getAscent());
+                client.feature.support.CellLines.draw(g, entry, cx + 4, bandTop, cellW - 8, bandH);
                 g.setClip(oldClip);
             }
         }
         g.setColor(Color.GRAY);
         g.drawRect(x, y, width(), height());
-    }
-
-    /** maxWidth 안에 들어가도록 글자 뒤를 …로 줄인다. */
-    private static String fit(String text, FontMetrics fm, int maxWidth) {
-        if (fm.stringWidth(text) <= maxWidth) {
-            return text;
-        }
-        String ellipsis = "…";
-        int end = text.length();
-        while (end > 0 && fm.stringWidth(text.substring(0, end) + ellipsis) > maxWidth) {
-            end--;
-        }
-        return text.substring(0, end) + ellipsis;
     }
 
     @Override
@@ -304,6 +321,19 @@ public class CalendarObject implements CanvasObject {
 
     @Override
     public boolean contains(int px, int py) {
+        var p = local(px, py);
+        px = p.x;
+        py = p.y;
         return px >= x && px <= x + width() && py >= y && py <= y + height();
+    }
+
+    java.awt.geom.Point2D center() {
+        return transform.center(x, y, getWidth(), getHeight());
+    }
+
+    CalendarObject turned(int delta) {
+        var copy = rotated(transform.turned(delta));
+        Transform.align(copy, center(), copy.center());
+        return copy;
     }
 }
