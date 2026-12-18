@@ -18,7 +18,6 @@ import common.Tool;
 
 /**
  * 그리기/형광펜/분무기 모드: 누른 순간부터 뗄 때까지의 마우스 경로를 객체 하나로 만든다.
- * 직선/사각형/원/삼각형 모드: 누른 점과 현재 점 두 개로 도형을 만든다.
  * 드래그 중 점은 이 도구 안에만 모아 미리보기로 그리고, 놓는 순간 AddObjectCommand 하나로 서버에 보낸다.
  * 지우개 모드: 마우스가 지나가는 자리의 펜 선(StrokeObject)만 RemoveObjectCommand로 통째로 지운다.
  * 모드는 누르는 순간 설정 영역에서 읽는다.
@@ -40,7 +39,6 @@ public class PenTool implements Tool {
     /** 이번 드래그에서 이미 삭제를 요청한 객체 ID. 서버 답장 전까지 목록에 남아 있어 중복 요청을 막는다. */
     private final Set<String> erasedIds = new HashSet<>();
 
-    /** 그리는 중인 점. 도형 모드에서는 [0]=누른 점, [1]=현재 점. 그리지 않을 때는 count가 0이다. */
     private int[] xs = new int[64];
     private int[] ys = new int[64];
     private int count;
@@ -70,10 +68,6 @@ public class PenTool implements Tool {
         seed = ThreadLocalRandom.current().nextLong();
         count = 0;
         addPoint(e.getX(), e.getY());
-        if (mode.isShape()) {
-            // 두 번째 점은 드래그하는 동안 현재 마우스 위치로 계속 바뀐다.
-            addPoint(e.getX(), e.getY());
-        }
     }
 
     @Override
@@ -83,11 +77,6 @@ public class PenTool implements Tool {
             return;
         }
         if (count == 0) {
-            return;
-        }
-        if (mode.isShape()) {
-            xs[1] = e.getX();
-            ys[1] = e.getY();
             return;
         }
         // 같은 자리에 머무는 동안 생기는 중복 점은 저장하지 않는다.
@@ -103,11 +92,6 @@ public class PenTool implements Tool {
             return;
         }
         if (count == 0) {
-            return;
-        }
-        // 클릭만 한 도형(크기 0)은 보이지 않으므로 만들지 않는다.
-        if (mode.isShape() && xs[0] == xs[1] && ys[0] == ys[1]) {
-            count = 0;
             return;
         }
         StrokeObject stroke = 

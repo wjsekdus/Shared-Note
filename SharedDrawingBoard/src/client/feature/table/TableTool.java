@@ -71,6 +71,8 @@ public class TableTool implements Tool {
     private int grabDx;
     private int grabDy;
     /** 지우개 모드로 누르고 있는 중이면 true. */
+    private final client.feature.support.MoveDrag move = new client.feature.support.MoveDrag();
+    private final client.feature.support.RotationDrag rotation = new client.feature.support.RotationDrag();
     private boolean erasing;
     /** 이번 드래그에서 이미 삭제를 요청한 표 ID. */
     private final Set<String> erasedIds = new HashSet<>();
@@ -114,6 +116,27 @@ public class TableTool implements Tool {
             closeEditor(true);
             return;
         }
+        if (options.move.isSelected()) {
+            move.begin(findTableAt(e.getX(), e.getY()), e);
+            return;
+        }
+        if (options.transform.isSelected() || options.format.isSelected() || options.cell.isSelected()) {
+            TableObject selected = findTableAt(e.getX(), e.getY());
+            if (selected != null) {
+                TableObject current = editQueue.optimistic(selected.getId(), selected);
+                if (options.format.isSelected()) {
+                    TableStyle.edit(options, current, editQueue);
+                } else if (options.cell.isSelected()) {
+                    var p = current.local(e.getX(), e.getY());
+                    int row = Math.floorDiv(p.y - current.getY(), current.getCellHeight());
+                    int col = Math.floorDiv(p.x - current.getX(), current.getCellWidth());
+                    if (current.hasCell(row, col)) TableStyle.editCell(options, current, editQueue, row, col);
+                } else {
+                    rotation.begin(current, current.center(), e);
+                }
+            }
+            return;
+        }
         erasing = options.isEraserMode();
         if (erasing) {
             erasedIds.clear();
@@ -126,8 +149,9 @@ public class TableTool implements Tool {
             resizingId = handleTable.getId();
             resizePreview = handleTable;
             // 손잡이 어디를 잡았는지 기억해, 누르는 순간 표 크기가 튀지 않게 한다.
-            grabDx = e.getX() - (handleTable.getX() + handleTable.getWidth());
-            grabDy = e.getY() - (handleTable.getY() + handleTable.getHeight());
+            var p = handleTable.local(e.getX(), e.getY());
+            grabDx = p.x - (handleTable.getX() + handleTable.getWidth());
+            grabDy = p.y - (handleTable.getY() + handleTable.getHeight());
             return;
         }
         TableObject target = findTableAt(e.getX(), e.getY());
@@ -141,6 +165,8 @@ public class TableTool implements Tool {
 
     @Override
     public void mouseDragged(MouseEvent e) {
+        if (rotation.drag(e)) return;
+        if (move.drag(e)) return;
         // 지우개 모드에서는 지나가는 표를 지우고, 크기 조절 중에는 새 윤곽을 갱신한다.
         if (erasing) {
             eraseAt(e.getX(), e.getY());
@@ -151,6 +177,20 @@ public class TableTool implements Tool {
 
     @Override
     public void mouseReleased(MouseEvent e) {
+        var turn = rotation.finish(e);
+        if (turn != null) {
+            editQueue.submit(turn.id(), current -> current.turned(turn.degrees()));
+            return;
+        }
+        var change = move.finish(e);
+        if (change != null) {
+            editQueue.submit(change.id(), current -> {
+                var moved = current.rotated(current.transform);
+                moved.move(change.dx(), change.dy());
+                return moved;
+            });
+            return;
+        }
         erasing = false;
         if (resizingId == null) {
             return;
@@ -174,6 +214,9 @@ public class TableTool implements Tool {
             resizePreview = null;
             return null;
         }
+        var p = table.local(px, py);
+        px = p.x;
+        py = p.y;
         return table.withCellSize((px - grabDx - table.getX()) / table.getCols(),
                 (py - grabDy - table.getY()) / table.getRows());
     }
@@ -193,7 +236,7 @@ public class TableTool implements Tool {
     private TableObject findHandleAt(int px, int py) {
         List<CanvasObject> objects = objectManager.getObjects();
         for (int i = objects.size() - 1; i >= 0; i--) {
-            if (objects.get(i) instanceof TableObject table && handleOf(table).contains(px, py)) {
+            if (objects.get(i) instanceof TableObject table && handleOf(table).contains(table.local(px, py))) {
                 return table;
             }
         }
@@ -202,6 +245,8 @@ public class TableTool implements Tool {
 
     @Override
     public void drawPreview(Graphics2D g) {
+        rotation.preview(g);
+        move.preview(g);
         if (options.isEraserMode()) {
             return;
         }
@@ -209,13 +254,15 @@ public class TableTool implements Tool {
             if (object instanceof TableObject table) {
                 Rectangle handle = handleOf(table);
                 g.setColor(Color.BLUE);
-                g.fillRect(handle.x, handle.y, handle.width, handle.height);
+                g.fill(table.transform.matrix(table.getX(), table.getY())
+                    .createTransformedShape(new java.awt.Rectangle(handle.x, handle.y, handle.width, handle.height)));
             }
         }
         if (resizePreview != null) {
             g.setColor(Color.BLUE);
-            g.drawRect(resizePreview.getX(), resizePreview.getY(), resizePreview.getWidth() - 1,
-                    resizePreview.getHeight() - 1);
+            g.draw(resizePreview.transform.matrix(resizePreview.getX(), resizePreview.getY())
+                    .createTransformedShape(new java.awt.Rectangle(resizePreview.getX(), resizePreview.getY(), resizePreview.getWidth() - 1,
+                    resizePreview.getHeight() - 1)));
         }
     }
 
@@ -246,13 +293,14 @@ public class TableTool implements Tool {
         this.canvas = canvas;
         JTable grid = new JTable(new DefaultTableModel(table.getRows(), table.getCols()));
         grid.setTableHeader(null);
-        grid.setFont(TableObject.CELL_FONT);
+        table.style.install(grid, () -> view);
+        grid.setFont(table.style.font());
         grid.setShowGrid(true);
-        grid.setGridColor(Color.BLACK);
-        grid.setBackground(Color.WHITE);
+        grid.setGridColor(table.style.border());
+        grid.setBackground(table.style.background());
         // JTable 은 칸의 오른쪽·아래쪽 끝 1px 에 선을 긋는다. 왼쪽·위쪽 바깥선은 테두리로 채워
         // TableObject.draw() 의 선 위치와 똑같이 맞춘다.
-        grid.setBorder(new MatteBorder(1, 1, 0, 0, Color.BLACK));
+        grid.setBorder(new MatteBorder(1, 1, 0, 0, table.style.border()));
         grid.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         // 포커스가 다른 곳으로 가면 입력하던 칸을 먼저 확정한다.
         grid.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);

@@ -7,6 +7,7 @@ import client.feature.calendar.CalendarFeature;
 import client.feature.drawing.PenFeature;
 import client.feature.table.TableFeature;
 import client.feature.test.TestFeature;
+import client.feature.shape.ShapeFeature;
 import client.feature.text.TextFeature;
 
 /*
@@ -34,6 +35,7 @@ public class FeatureInitializer {
 
         // 펜 그리기 기능 등록
         registry.register(new PenFeature(historyManager, objectManager));
+        registry.register(new ShapeFeature(historyManager, objectManager));
 
         // 텍스트 입력 기능 등록
         registry.register(new TextFeature(historyManager, objectManager));

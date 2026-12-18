@@ -21,17 +21,22 @@ public class TableOptionsPanel extends JPanel {
             new SpinnerNumberModel(3, TableObject.MIN_COUNT, TableObject.MAX_COUNT, 1));
     private final JSpinner colsSpinner = new JSpinner(
             new SpinnerNumberModel(3, TableObject.MIN_COUNT, TableObject.MAX_COUNT, 1));
+    final JToggleButton move = new JToggleButton("이동");
+    final JToggleButton format = new JToggleButton("표 서식");
+    final JToggleButton cell = new JToggleButton("셀 색상");
+    final JToggleButton transform = new JToggleButton("회전");
     private final JToggleButton eraserButton = new JToggleButton("지우개");
     /** 행/열 버튼을 눌렀을 때 실행할 동작. (행이면 true, 추가면 true). 표를 편집 중일 때만 지정된다. */
     private BiConsumer<Boolean, Boolean> onResize;
 
     public TableOptionsPanel() {
-        super(new FlowLayout(FlowLayout.LEFT));
+        super(new FlowLayout(FlowLayout.LEFT, 3, 4));
+        transform.setToolTipText("객체 가장자리를 잡고 중심 주위로 드래그하세요.");
 
         add(new JLabel("모드:"));
         JToggleButton editButton = new JToggleButton("편집", true);
         ButtonGroup modeGroup = new ButtonGroup();
-        for (JToggleButton button : new JToggleButton[] { editButton, eraserButton }) {
+        for (JToggleButton button : new JToggleButton[] { editButton, format, cell, move, transform, eraserButton }) {
             modeGroup.add(button);
             add(button);
         }
@@ -41,7 +46,7 @@ public class TableOptionsPanel extends JPanel {
         add(new JLabel("열:"));
         add(colsSpinner);
 
-        add(new JLabel("   편집 중인 표:"));
+        add(new JLabel("   편집:"));
         addResizeButton("행 추가", true, true);
         addResizeButton("행 삭제", true, false);
         addResizeButton("열 추가", false, true);
