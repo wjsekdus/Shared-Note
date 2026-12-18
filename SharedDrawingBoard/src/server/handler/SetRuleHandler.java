@@ -31,9 +31,6 @@ public class SetRuleHandler implements ServerMessageHandler {
         // sender: 규칙 변경을 요청한 사용자
         // getRuleConfig(): 새로 적용할 규칙 설정
         if (room.setRule(sender, message.getRuleConfig())) {
-
-            
-
             // 변경된 규칙의 현재 상태를 방에 있는 모든 클라이언트에게 전달
             context.broadcastRuleState(
                 room,
