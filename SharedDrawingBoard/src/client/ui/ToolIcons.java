@@ -17,7 +17,6 @@ final class ToolIcons {
             case "text" -> "type";
             case "table" -> "table";
             case "calendar" -> "calendar-days";
-            case "test" -> "square-dashed";
             default -> "mouse-pointer-2";
         };
     }
