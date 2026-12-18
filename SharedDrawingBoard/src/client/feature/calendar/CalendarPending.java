@@ -74,7 +74,7 @@ class CalendarPending {
         submit(id, calendar -> calendar.withCellSize(cellW, cellH));
     }
 
-    private void submit(String id, UnaryOperator<CalendarObject> delta) {
+    void submit(String id, UnaryOperator<CalendarObject> delta) {
         State state = states.computeIfAbsent(id, k -> new State());
         state.deltas.add(delta);
         if (!state.busy) {

@@ -3,11 +3,7 @@ package client.feature.drawing;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Graphics2D;
-import java.awt.Shape;
-import java.awt.geom.Ellipse2D;
 import java.awt.geom.Line2D;
-import java.awt.geom.Path2D;
-import java.awt.geom.Rectangle2D;
 import java.util.Random;
 import java.util.UUID;
 
@@ -16,7 +12,6 @@ import common.CanvasObject;
 /**
  * 펜 도구로 한 번 누르고 뗄 때까지 그린 것 하나. 모드에 따라 그리는 방식이 다르다.
  * - 그리기/형광펜/분무기: 마우스가 지나간 점 목록
- * - 직선/사각형/원/삼각형: 누른 점과 뗀 점 두 개 (두 점을 대각선으로 하는 영역에 도형을 그림)
  * 모두 같은 종류("stroke")이므로 펜 지우개가 함께 지운다.
  */
 public class StrokeObject implements CanvasObject {
@@ -51,8 +46,8 @@ public class StrokeObject implements CanvasObject {
         if (xs.length == 0 || xs.length != ys.length) {
             throw new IllegalArgumentException("점이 하나 이상 있어야 하고 x, y 개수가 같아야 합니다.");
         }
-        if (mode == PenMode.ERASER || (mode.isShape() && xs.length != 2)) {
-            throw new IllegalArgumentException("지우개는 객체가 아니고, 도형은 점이 두 개여야 합니다.");
+        if (mode == PenMode.ERASER) {
+            throw new IllegalArgumentException("지우개는 저장할 수 없습니다.");
         }
         this.id = id;
         this.mode = mode;
@@ -97,11 +92,6 @@ public class StrokeObject implements CanvasObject {
         g.setColor(color);
         if (mode == PenMode.SPRAY) {
             drawSpray(g, xs, ys, count, width, seed);
-            return;
-        }
-        if (mode.isShape()) {
-            g.setStroke(new BasicStroke(width, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g.draw(shapeOf(mode, xs[0], ys[0], xs[1], ys[1]));
             return;
         }
         // 형광펜은 끝이 각진 넓은 띠, 그리기는 끝이 둥근 선. 선 전체를 한 번에 그려서
@@ -155,28 +145,6 @@ public class StrokeObject implements CanvasObject {
         }
     }
 
-    /** 두 점을 대각선으로 하는 영역의 도형. 직선은 두 점을 잇는다. 삼각형은 위쪽 가운데가 꼭짓점이다. */
-    private static Shape shapeOf(PenMode mode, int x1, int y1, int x2, int y2) {
-        int left = Math.min(x1, x2);
-        int top = Math.min(y1, y2);
-        int w = Math.abs(x2 - x1);
-        int h = Math.abs(y2 - y1);
-        return switch (mode) {
-            case LINE -> new Line2D.Double(x1, y1, x2, y2);
-            case RECT -> new Rectangle2D.Double(left, top, w, h);
-            case OVAL -> new Ellipse2D.Double(left, top, w, h);
-            case TRIANGLE -> {
-                Path2D.Double triangle = new Path2D.Double();
-                triangle.moveTo(left + w / 2.0, top);
-                triangle.lineTo(left + w, top + h);
-                triangle.lineTo(left, top + h);
-                triangle.closePath();
-                yield triangle;
-            }
-            default -> throw new IllegalArgumentException("도형 모드가 아닙니다: " + mode);
-        };
-    }
-
     @Override
     public String getId() {
         return id;
@@ -214,12 +182,6 @@ public class StrokeObject implements CanvasObject {
 
     @Override
     public boolean contains(int px, int py) {
-        if (mode.isShape()) {
-            // 도형은 안쪽이 아니라 테두리 선 근처만 객체로 본다 (안쪽은 비어 있으므로).
-            Shape outline = new BasicStroke((float) (width + HIT_MARGIN * 2))
-                    .createStrokedShape(shapeOf(mode, xs[0], ys[0], xs[1], ys[1]));
-            return outline.contains(px, py);
-        }
         double limit = (mode == PenMode.SPRAY ? sprayRadius(width) : width / 2.0) + HIT_MARGIN;
         if (xs.length == 1) {
             return Math.hypot(px - xs[0], py - ys[0]) <= limit;

@@ -9,15 +9,12 @@ import java.awt.image.BufferedImage;
 import javax.swing.ButtonGroup;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
-import javax.swing.JColorChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSlider;
 import javax.swing.JSpinner;
 import javax.swing.JToggleButton;
 import javax.swing.SpinnerNumberModel;
-import javax.swing.UIManager;
-import javax.swing.colorchooser.AbstractColorChooserPanel;
 
 /**
  * 텍스트를 선택하면 창 아래쪽에 나타나는 설정 영역.
@@ -42,30 +39,35 @@ public class TextOptionsPanel extends JPanel {
     /** 투명도를 뺀 글자 색. */
     private Color baseColor = Color.BLACK;
     private Runnable onChange;
+    final JToggleButton move = new JToggleButton("이동");
+    final JToggleButton scale = new JToggleButton("크기");
+    final JToggleButton transform = new JToggleButton("회전");
     private final JToggleButton eraserButton = new JToggleButton("지우개");
     /** 지우개 모드에서는 쓰지 않는 서식 설정. */
     private final java.util.List<javax.swing.JComponent> writingControls = new java.util.ArrayList<>();
 
     public TextOptionsPanel() {
-        super(new FlowLayout(FlowLayout.LEFT));
+        super(new FlowLayout(FlowLayout.LEFT, 2, 4));
+        transform.setToolTipText("객체 가장자리를 잡고 중심 주위로 드래그하세요.");
 
         add(new JLabel("모드:"));
         JToggleButton writeButton = new JToggleButton("쓰기", true);
         ButtonGroup modeGroup = new ButtonGroup();
-        for (JToggleButton button : new JToggleButton[] { writeButton, eraserButton }) {
+        for (JToggleButton button : new JToggleButton[] { writeButton, move, transform, scale, eraserButton }) {
             button.addActionListener(e -> updateWritingControls());
             modeGroup.add(button);
             add(button);
         }
 
         add(new JLabel("   글자 크기:"));
-        sizeSpinner.addChangeListener(e -> fireChange());
+        sizeSpinner.addChangeListener(e -> changed("size"));
         add(sizeSpinner);
 
         add(new JLabel("   글자 색:"));
         for (int i = 0; i < PRESET_COLORS.length; i++) {
             Color preset = PRESET_COLORS[i];
             JToggleButton button = new JToggleButton(swatch(preset));
+            button.setMargin(new java.awt.Insets(3, 5, 3, 5));
             button.setToolTipText(PRESET_NAMES[i]);
             button.setSelected(i == 0);
             button.addActionListener(e -> setBaseColor(preset));
@@ -90,24 +92,24 @@ public class TextOptionsPanel extends JPanel {
         italicButton.setFont(italicButton.getFont().deriveFont(Font.ITALIC));
         italicButton.setToolTipText("기울임");
         for (JToggleButton button : new JToggleButton[] { boldButton, italicButton }) {
-            button.addActionListener(e -> fireChange());
+            button.addActionListener(e -> changed(button == boldButton ? "bold" : "italic"));
             add(button);
         }
 
         add(new JLabel("   투명도:"));
         opacitySlider.addChangeListener(e -> {
             updateOpacityLabel();
-            fireChange();
+            changed("opacity");
         });
         // 숫자 자릿수가 바뀔 때 옆 요소가 밀리지 않도록 가장 긴 값 기준으로 폭을 고정한다.
         opacityLabel.setPreferredSize(new JLabel("100%").getPreferredSize());
         // 기본 폭(200px)이면 설정 한 줄이 창 폭(1200px)을 넘어 끝부분이 잘리므로 줄인다.
-        opacitySlider.setPreferredSize(new java.awt.Dimension(120, opacitySlider.getPreferredSize().height));
+        opacitySlider.setPreferredSize(new java.awt.Dimension(80, opacitySlider.getPreferredSize().height));
         add(opacitySlider);
         add(opacityLabel);
 
-        // 모드 버튼(앞의 3개: "모드:" 글자, 쓰기, 지우개)을 뺀 나머지가 모두 서식 설정이다.
-        for (int i = 3; i < getComponentCount(); i++) {
+        // 모드 선택 영역을 뺀 나머지가 모두 서식 설정이다.
+        for (int i = 6; i < getComponentCount(); i++) {
             writingControls.add((javax.swing.JComponent) getComponent(i));
         }
 
@@ -128,6 +130,54 @@ public class TextOptionsPanel extends JPanel {
     }
 
     /** 설정이 바뀔 때 실행할 동작. 텍스트 도구가 입력칸을 열 때 지정한다. */
+    private String property;
+
+    private void changed(String key) {
+        property = key;
+        fireChange();
+    }
+
+    // 투명도는 선택 영역의 각 색을 보존하면서 알파만 교체한다.
+    void applyTo(javax.swing.JTextPane editor) {
+        if (!"opacity".equals(property)) {
+            editor.setCharacterAttributes(delta(), false);
+            return;
+        }
+        int alpha = getColor().getAlpha();
+        int start = editor.getSelectionStart();
+        int end = editor.getSelectionEnd();
+        if (start == end) {
+            editor.setCharacterAttributes(alphaOnly(editor.getInputAttributes(), alpha), false);
+            return;
+        }
+        var doc = editor.getStyledDocument();
+        while (start < end) {
+            var run = doc.getCharacterElement(start);
+            int limit = Math.min(end, run.getEndOffset());
+            doc.setCharacterAttributes(start, limit - start, alphaOnly(run.getAttributes(), alpha), false);
+            start = limit;
+        }
+    }
+
+    private javax.swing.text.SimpleAttributeSet alphaOnly(javax.swing.text.AttributeSet attrs, int alpha) {
+        Color c = attrs.isDefined(javax.swing.text.StyleConstants.Foreground)
+                ? javax.swing.text.StyleConstants.getForeground(attrs) : baseColor;
+        var result = new javax.swing.text.SimpleAttributeSet();
+        javax.swing.text.StyleConstants.setForeground(result, new Color(c.getRed(), c.getGreen(), c.getBlue(), alpha));
+        return result;
+    }
+
+    private javax.swing.text.SimpleAttributeSet delta() {
+        var a = new javax.swing.text.SimpleAttributeSet();
+        switch (property) {
+            case "size" -> javax.swing.text.StyleConstants.setFontSize(a, getTextSize());
+            case "bold" -> javax.swing.text.StyleConstants.setBold(a, boldButton.isSelected());
+            case "italic" -> javax.swing.text.StyleConstants.setItalic(a, italicButton.isSelected());
+            default -> javax.swing.text.StyleConstants.setForeground(a, getColor());
+        }
+        return a;
+    }
+
     void setOnChange(Runnable onChange) {
         this.onChange = onChange;
     }
@@ -170,7 +220,7 @@ public class TextOptionsPanel extends JPanel {
                 presetButtons[i].setSelected(true);
             }
         }
-        fireChange();
+        changed("color");
     }
 
     private void fireChange() {
@@ -185,26 +235,7 @@ public class TextOptionsPanel extends JPanel {
 
     /** RGB 탭 하나만 있는 색 선택 창을 띄운다. 취소하면 null. 투명도는 아래 슬라이더로 따로 정한다. */
     private Color chooseRgbColor() {
-        // 한국어 기본 글자는 빨간색(D)/녹색(N)이라 R, G, B와 맞지 않아 직접 정한다.
-        UIManager.put("ColorChooser.rgbRedText", "빨간색(R)");
-        UIManager.put("ColorChooser.rgbGreenText", "녹색(G)");
-        UIManager.put("ColorChooser.rgbBlueText", "파란색(B)");
-
-        JColorChooser chooser = new JColorChooser(baseColor);
-        String rgbName = UIManager.getString("ColorChooser.rgbNameText", chooser.getLocale());
-        for (AbstractColorChooserPanel panel : chooser.getChooserPanels()) {
-            if (rgbName.equals(panel.getDisplayName())) {
-                panel.setColorTransparencySelectionEnabled(false);
-            } else {
-                chooser.removeChooserPanel(panel);
-            }
-        }
-        Color[] chosen = new Color[1];
-        javax.swing.JDialog dialog = JColorChooser.createDialog(this, "글자 색 선택", true, chooser,
-                e -> chosen[0] = chooser.getColor(), null);
-        dialog.setVisible(true);
-        dialog.dispose();
-        return chosen[0];
+        return client.feature.support.RgbPicker.choose(this, "글자 색 선택", baseColor);
     }
 
     /** 색 견본 아이콘. */

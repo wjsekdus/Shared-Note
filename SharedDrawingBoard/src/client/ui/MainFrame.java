@@ -90,6 +90,35 @@ public class MainFrame extends JFrame {
 
     // 현재 방장 이름
     private String ownerName;
+    private final JButton paperButton = new JButton("바탕");
+    private common.BoardBackground paper = common.BoardBackground.PLAIN;
+
+    public void updateBackground(common.BoardBackground next) {
+        if (next == null) return;
+        paper = next;
+        canvasPanel.setPaper(next);
+        updatePaperButton();
+    }
+
+    private void updatePaperButton() {
+        paperButton.setEnabled(isMyOwner());
+        paperButton.setToolTipText("바탕 · " + paper.label + (isMyOwner() ? "" : " (방장만 변경 가능)"));
+    }
+
+    private void choosePaper() {
+        if (!isMyOwner()) return;
+        JPopupMenu popup = new JPopupMenu();
+        ButtonGroup choices = new ButtonGroup();
+        for (var value : common.BoardBackground.values()) {
+            var item = new javax.swing.JRadioButtonMenuItem(value.label, value == paper);
+            item.addActionListener(e -> {
+                if (isMyOwner() && value != paper) connection.send(Message.setBackground(value));
+            });
+            choices.add(item);
+            popup.add(item);
+        }
+        popup.show(paperButton, 0, paperButton.getHeight());
+    }
 
     // 서버로부터 전달받은 현재 방의 규칙 상태
     private RuleState currentRuleState;
@@ -636,9 +665,9 @@ public class MainFrame extends JFrame {
 
     // 특정 사용자의 원격 커서 위치를 캔버스에 전달
     public void updateRemoteCursor(
-            String userName, int x, int y) {
+            String userName, int x, int y, String tool) {
 
-        canvasPanel.updateRemoteCursor(userName, x, y);
+        canvasPanel.updateRemoteCursor(userName, x, y, tool);
     }
 
     // 특정 사용자가 나갔을 때 원격 커서 제거
@@ -655,6 +684,7 @@ public class MainFrame extends JFrame {
 
         this.ownerName = ownerName;
         rulePanel.setOwner(isMyOwner());
+        updatePaperButton();
 
         // 방장이 바뀌면 참여자 목록의 방장 표시와 권한 정보도 갱신
         updateParticipantList();
@@ -717,10 +747,12 @@ public class MainFrame extends JFrame {
 
             JToggleButton toolButton =
                 new JToggleButton(feature.getName());
+            ToolIcons.apply(toolButton, ToolIcons.name(feature.getObjectType()));
 
             // 도구 선택 시 현재 도구 변경 및 해당 도구의 옵션 표시
             toolButton.addActionListener(e -> {
                 toolManager.setCurrentTool(feature.createTool());
+                canvasPanel.setCursorTool(feature.getObjectType());
                 showOptions(feature);
             });
 
@@ -733,11 +765,13 @@ public class MainFrame extends JFrame {
         // 마지막 작업을 취소하는 버튼
         JButton undoButton = new JButton("실행 취소");
         undoButton.addActionListener(e -> historyManager.undo());
+        ToolIcons.apply(undoButton, "undo-2");
         toolBar.add(undoButton);
 
         // 취소한 작업을 다시 실행하는 버튼
         JButton redoButton = new JButton("다시 실행");
         redoButton.addActionListener(e -> historyManager.redo());
+        ToolIcons.apply(redoButton, "redo-2");
         toolBar.add(redoButton);
 
         toolBar.addSeparator();
@@ -745,7 +779,13 @@ public class MainFrame extends JFrame {
         // 캔버스 화면을 처음 위치로 되돌리는 버튼
         JButton homeButton = new JButton("처음 위치로");
         homeButton.addActionListener(e -> canvasPanel.resetView());
+        ToolIcons.apply(homeButton, "house");
         toolBar.add(homeButton);
+        toolBar.addSeparator();
+        ToolIcons.apply(paperButton, "layers");
+        paperButton.addActionListener(e -> choosePaper());
+        updatePaperButton();
+        toolBar.add(paperButton);
 
         return toolBar;
     }

@@ -15,7 +15,7 @@ import java.util.Set;
 
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;
-import javax.swing.JTextField;
+import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
@@ -42,10 +42,12 @@ public class TextTool implements Tool {
     private final TextOptionsPanel options;
 
     /** 지금 열려 있는 입력칸. 없으면 null. */
-    private JTextField editor;
+    private JTextPane editor;
     /** 고치는 중인 기존 텍스트. 새로 쓰는 중이면 null. */
     private TextObject editing;
     /** 지우개 모드로 누르고 있는 중이면 true. */
+    private final client.feature.support.MoveDrag move = new client.feature.support.MoveDrag();
+    private final client.feature.support.RotationDrag rotation = new client.feature.support.RotationDrag();
     private boolean erasing;
     /** 이번 드래그에서 이미 삭제를 요청한 텍스트 ID. */
     private final Set<String> erasedIds = new HashSet<>();
@@ -70,6 +72,23 @@ public class TextTool implements Tool {
             finishEditing(true);
             return;
         }
+        if (options.move.isSelected()) {
+            move.begin(findTextAt(e.getX(), e.getY()), e);
+            return;
+        }
+        if (options.transform.isSelected() || options.scale.isSelected()) {
+            TextObject selected = findTextAt(e.getX(), e.getY());
+            if (selected != null) {
+                if (options.transform.isSelected()) {
+                    rotation.begin(selected, selected.center(), e);
+                    return;
+                }
+                var next = selected.transform.editSize(options);
+                if (next != null && !next.equals(selected.transform))
+                    historyManager.executeCommand(new EditTextCommand(selected, selected.transformed(next)));
+            }
+            return;
+        }
         erasing = options.isEraserMode();
         if (erasing) {
             erasedIds.clear();
@@ -92,6 +111,8 @@ public class TextTool implements Tool {
 
     @Override
     public void mouseDragged(MouseEvent e) {
+        if (rotation.drag(e)) return;
+        if (move.drag(e)) return;
         // 쓰기 모드에서는 드래그 동작이 없다. 지우개 모드에서는 지나가는 텍스트를 지운다.
         if (erasing) {
             eraseAt(e.getX(), e.getY());
@@ -100,6 +121,22 @@ public class TextTool implements Tool {
 
     @Override
     public void mouseReleased(MouseEvent e) {
+        var turn = rotation.finish(e);
+        if (turn != null) {
+            if (objectManager.getObjectById(turn.id()) instanceof TextObject current) {
+                historyManager.executeCommand(new EditTextCommand(current, current.turned(turn.degrees())));
+            }
+            return;
+        }
+        var change = move.finish(e);
+        if (change != null) {
+            if (objectManager.getObjectById(change.id()) instanceof TextObject current) {
+                TextObject moved = current.transformed(current.transform);
+                moved.move(change.dx(), change.dy());
+                historyManager.executeCommand(new EditTextCommand(current, moved));
+            }
+            return;
+        }
         erasing = false;
     }
 
@@ -107,6 +144,12 @@ public class TextTool implements Tool {
      * (x, y)에서 맨 위에 그려진 텍스트 하나를 통째로 지운다. 펜 선 등 다른 종류는 지우지 않는다.
      * 서버 반영 전까지 지운 텍스트가 목록에 남아 있으므로, 이번 드래그에서 요청한 ID 는 다시 보내지 않는다.
      */
+    @Override
+    public void drawPreview(java.awt.Graphics2D g) {
+        rotation.preview(g);
+        move.preview(g);
+    }
+
     private void eraseAt(int px, int py) {
         TextObject target = findTextAt(px, py);
         if (target != null && erasedIds.add(target.getId())) {
@@ -127,34 +170,48 @@ public class TextTool implements Tool {
 
     private void openEditor(CanvasPanel canvas, String initialText) {
         this.canvas = canvas;
-        JTextField field = new JTextField(initialText);
+        JTextPane field = new JTextPane();
+        field.setText(initialText);
+        if (editing != null) editing.restore(field.getStyledDocument());
         field.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(Color.GRAY),
                 BorderFactory.createEmptyBorder(0, 1, 0, 1)));
         editor = field;
-        applyOptions();
+        if (editing == null)
+            field.setCharacterAttributes(TextObject.attributes(options.getColor(), options.getTextSize(), options.getFontStyle()), true);
+        field.addCaretListener(event -> {
+            int offset = Math.min(event.getDot(), event.getMark());
+            if (editor == null || offset >= field.getDocument().getLength()) return;
+            var attrs = field.getStyledDocument().getCharacterElement(offset).getAttributes();
+            options.load(javax.swing.text.StyleConstants.getForeground(attrs),
+                    javax.swing.text.StyleConstants.getFontSize(attrs),
+                    (javax.swing.text.StyleConstants.isBold(attrs) ? 1 : 0)
+                    | (javax.swing.text.StyleConstants.isItalic(attrs) ? 2 : 0));
+        });
+        resizeEditor();
         options.setOnChange(this::applyOptions);
 
         field.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) {
-                resizeEditor();
+                SwingUtilities.invokeLater(() -> { if (editor == field) resizeEditor(); });
             }
 
             @Override
             public void removeUpdate(DocumentEvent e) {
-                resizeEditor();
+                SwingUtilities.invokeLater(() -> { if (editor == field) resizeEditor(); });
             }
 
             @Override
             public void changedUpdate(DocumentEvent e) {
-                resizeEditor();
+                SwingUtilities.invokeLater(() -> { if (editor == field) resizeEditor(); });
             }
         });
         field.addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent e) {
                 if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+                    e.consume();
                     finishEditing(true);
                 } else if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
                     finishEditing(false);
@@ -187,8 +244,7 @@ public class TextTool implements Tool {
         if (editor == null) {
             return;
         }
-        editor.setFont(TextObject.fontOf(options.getTextSize(), options.getFontStyle()));
-        editor.setForeground(options.getColor());
+        options.applyTo(editor);
         resizeEditor();
         editor.repaint();
         // 설정을 누르면 포커스가 설정 쪽으로 가므로, 바로 이어서 입력하고 Enter 로 확정할 수 있게 돌려준다.
@@ -198,8 +254,7 @@ public class TextTool implements Tool {
     /** 글자 수에 맞게 입력칸 크기를 바꾼다. 테두리 안쪽 글자가 확정 후 글자 위치와 겹치도록 놓는다. */
     private void resizeEditor() {
         Insets insets = editor.getInsets();
-        int width = editor.getFontMetrics(editor.getFont()).stringWidth(editor.getText() + "W")
-                + insets.left + insets.right;
+        int width = Math.max(60, editor.getPreferredSize().width + 40);
         // x, y 는 캔버스 좌표이므로 화면 이동량을 더한 위치에 입력칸을 놓는다.
         Point screen = canvas.toScreen(x, y);
         editor.setBounds(screen.x - insets.left, screen.y - insets.top, width, editor.getPreferredSize().height);
@@ -210,7 +265,7 @@ public class TextTool implements Tool {
         if (editor == null) {
             return;
         }
-        JTextField field = editor;
+        JTextPane field = editor;
         // 입력칸을 치우는 동안 다시 포커스 이벤트가 와도 두 번 처리하지 않도록 먼저 비운다.
         editor = null;
         options.setOnChange(null);
@@ -228,13 +283,14 @@ public class TextTool implements Tool {
         if (editing == null) {
             if (!text.isBlank()) {
                 historyManager.executeCommand(
-                        new AddObjectCommand(new TextObject(x, y, text, color, size, style)));
+                        new AddObjectCommand(new TextObject(x, y, text, color, size, style).capture(field.getStyledDocument(), client.feature.support.Transform.IDENTITY)));
             }
         } else if (text.isBlank()) {
             // 기존 글자를 모두 지우고 확정하면 텍스트 객체를 삭제한다.
             historyManager.executeCommand(new RemoveObjectCommand(editing));
         } else {
-            TextObject edited = editing.withContent(text, color, size, style);
+            TextObject edited = editing.withContent(text, editing.getColor(), editing.getSize(), editing.getStyle())
+                    .capture(field.getStyledDocument(), editing.transform);
             // 글자도 서식도 그대로면 보내지 않는다 (Undo 기록에 빈 작업이 쌓이지 않도록).
             if (!edited.encode().equals(editing.encode())) {
                 historyManager.executeCommand(new EditTextCommand(editing, edited));

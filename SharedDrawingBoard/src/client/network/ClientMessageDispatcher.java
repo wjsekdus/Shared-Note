@@ -40,6 +40,7 @@ public class ClientMessageDispatcher {
         register(new ApplyHandler());  // 작업 적용 메시지
         register(new JoinHandler());   // 사용자 입장 메시지
         register(new LeaveHandler());  // 사용자 퇴장 메시지
+        register(new BackgroundHandler());
         register(new CursorHandler()); // 사용자 커서 위치 메시지
         register(new ChatHandler());   // 채팅 메시지
         register(new OwnerHandler());  // 방장 변경 메시지

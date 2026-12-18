@@ -32,7 +32,8 @@ public class CursorMoveHandler implements ServerMessageHandler {
         Message cursorMessage = Message.cursorApply(
             sender.getUserName(),
             message.getX(),
-            message.getY()
+            message.getY(),
+            message.getCursorTool()
         );
 
         // 현재 방에 참여한 모든 클라이언트 확인

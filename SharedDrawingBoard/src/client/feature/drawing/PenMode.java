@@ -7,10 +7,6 @@ public enum PenMode {
     DRAW("그리기"),
     HIGHLIGHTER("형광펜"),
     SPRAY("분무기"),
-    LINE("직선"),
-    RECT("사각형"),
-    OVAL("원"),
-    TRIANGLE("삼각형"),
     ERASER("지우개");
 
     /** 모드 버튼에 보이는 이름. */
@@ -20,8 +16,4 @@ public enum PenMode {
         this.label = label;
     }
 
-    /** 누른 점과 뗀 점 두 개로 모양이 정해지는 도형 모드이면 true. */
-    boolean isShape() {
-        return this == LINE || this == RECT || this == OVAL || this == TRIANGLE;
-    }
 }
