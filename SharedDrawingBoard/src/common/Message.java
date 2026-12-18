@@ -28,7 +28,7 @@ public final class Message implements Serializable {
         CHANGE, UNDO, REDO, APPLY, LEAVE,
         CURSOR_MOVE, CURSOR_APPLY, CHAT,
         TRANSFER_OWNER, OWNER_CHANGED,
-        SET_RULE, RULE_CHANGED, RULE_STATE,
+        SET_RULE, RULE_STATE,
         TURN_CHANGED,
         SET_DRAW_PERMISSION, DRAW_PERMISSION_CHANGED
     }
@@ -79,11 +79,11 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 방 리스트 요청
     public static Message roomListRequest() {
         return empty(Type.ROOM_LIST_REQUEST);
     }
-
+    // 방 리스트 전달
     public static Message roomList(String[] roomNames) {
         return new Message(
             Type.ROOM_LIST, null, null, false, roomNames,
@@ -91,7 +91,7 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 입장 요청(방 생성)
     public static Message join(
             String userName, String roomName, boolean createRoom) {
 
@@ -101,7 +101,7 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 입장 요청(방 입장)
     public static Message join(String userName) {
         return new Message(
             Type.JOIN, userName, null, false, null,
@@ -109,7 +109,7 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 퇴장
     public static Message leave(String userName) {
         return new Message(
             Type.LEAVE, userName, null, false, null,
@@ -117,15 +117,15 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 입장 허락
     public static Message joinAccepted() {
         return empty(Type.JOIN_ACCEPTED);
     }
-
+    // 입장 거절
     public static Message joinRejected() {
         return empty(Type.JOIN_REJECTED);
     }
-
+    // 작업 전달
     public static Message change(
             Operation operation,
             Operation undoOperation) {
@@ -140,15 +140,15 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // undo 요청
     public static Message undo() {
         return empty(Type.UNDO);
     }
-
+    // redo 요청
     public static Message redo() {
         return empty(Type.REDO);
     }
-
+    // 작업 적용
     public static Message apply(Operation operation) {
         return new Message(
             Type.APPLY, null, null, false, null,
@@ -156,7 +156,7 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 커서 움직임
     public static Message cursorMove(int x, int y) {
         return new Message(
             Type.CURSOR_MOVE, null, null, false, null,
@@ -164,7 +164,7 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 커서 위치 전달
     public static Message cursorApply(String userName, int x, int y) {
         return new Message(
             Type.CURSOR_APPLY, userName, null, false, null,
@@ -172,7 +172,7 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 채팅
     public static Message chat(
             String userName, String chatText, String targetName) {
 
@@ -182,7 +182,7 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 방장 변경 요청
     public static Message transferOwner(String targetName) {
         return new Message(
             Type.TRANSFER_OWNER, null, null, false, null,
@@ -190,7 +190,7 @@ public final class Message implements Serializable {
             null, null, false
         );
     }
-
+    // 방장 변경 전달
     public static Message ownerChanged(String ownerName) {
         return new Message(
             Type.OWNER_CHANGED, ownerName, null, false, null,
@@ -211,20 +211,6 @@ public final class Message implements Serializable {
             ruleConfig, null, false
         );
     }
-
-    // 규칙 변경 알림
-    public static Message ruleChanged(RuleConfig ruleConfig) {
-        if (ruleConfig == null) {
-            throw new IllegalArgumentException("규칙 설정은 null일 수 없습니다.");
-        }
-
-        return new Message(
-            Type.RULE_CHANGED, null, null, false, null,
-            null, null, 0, 0, null, null,
-            ruleConfig, null, false
-        );
-    }
-
     // 새 참여자에게 현재 규칙 상태 전달
     public static Message ruleState(RuleState ruleState) {
         if (ruleState == null) {
