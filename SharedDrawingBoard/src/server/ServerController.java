@@ -193,6 +193,14 @@ public class ServerController {
      * 메시지 종류에 맞는 핸들러에서 실제 처리 수행
      */
     void handle(Message message, ClientConnection sender) {
+        // 입퇴장과 방장 변경 사이에 바탕 권한 검사와 전파가 끼어들지 않도록 같은 잠금을 쓴다.
+        if (message != null && (message.getType() == Message.Type.SET_BACKGROUND
+                || message.getType() == Message.Type.TRANSFER_OWNER)) {
+            synchronized (roomService) {
+                messageDispatcher.dispatch(message, sender);
+            }
+            return;
+        }
         messageDispatcher.dispatch(message, sender);
     }
 

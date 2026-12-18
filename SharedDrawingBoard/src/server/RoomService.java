@@ -133,6 +133,7 @@ public class RoomService {
 
         // 현재 방장 정보와 규칙 상태 전달
         client.send(Message.ownerChanged(room.getOwner().getUserName()));
+        client.send(Message.backgroundChanged(room.getBackground()));
         client.send(Message.ruleState(room.getRuleState()));
 
         // 기존 참여자들에게 새로운 참여자가 입장했음을 알림

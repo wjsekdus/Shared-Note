@@ -34,7 +34,8 @@ public class CursorHandler implements ClientMessageHandler {
         frame.updateRemoteCursor(
             message.getUserName(),
             message.getX(),
-            message.getY()
+            message.getY(),
+            message.getCursorTool()
         );
     }
 }

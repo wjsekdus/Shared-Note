@@ -11,7 +11,7 @@ public final class Message implements Serializable {
 
     public static final ObjectInputFilter INPUT_FILTER =
     	    ObjectInputFilter.Config.createFilter(
-    	        "common.Message;common.Message$Type;"
+    	        "common.Message;common.Message$Type;common.BoardBackground;"
     	        + "common.Operation;common.Operation$Kind;"
     	        + "common.RuleConfig;common.RuleType;"
     	        + "common.GeneralConfig;"
@@ -27,10 +27,29 @@ public final class Message implements Serializable {
         JOIN, JOIN_ACCEPTED, JOIN_REJECTED,
         CHANGE, UNDO, REDO, APPLY, LEAVE,
         CURSOR_MOVE, CURSOR_APPLY, CHAT,
+        SET_BACKGROUND, BACKGROUND_CHANGED,
         TRANSFER_OWNER, OWNER_CHANGED,
         SET_RULE, RULE_STATE,
         TURN_CHANGED,
         SET_DRAW_PERMISSION, DRAW_PERMISSION_CHANGED
+    }
+
+    private BoardBackground background;
+    private String cursorTool;
+
+    public BoardBackground getBackground() { return background; }
+    public String getCursorTool() { return cursorTool; }
+
+    public static Message setBackground(BoardBackground value) {
+        Message message = empty(Type.SET_BACKGROUND);
+        message.background = value;
+        return message;
+    }
+
+    public static Message backgroundChanged(BoardBackground value) {
+        Message message = empty(Type.BACKGROUND_CHANGED);
+        message.background = value;
+        return message;
     }
 
     private final Type type;
@@ -157,20 +176,24 @@ public final class Message implements Serializable {
         );
     }
     // 커서 움직임
-    public static Message cursorMove(int x, int y) {
-        return new Message(
+    public static Message cursorMove(int x, int y, String tool) {
+        Message message = new Message(
             Type.CURSOR_MOVE, null, null, false, null,
             null, null, x, y, null, null,
             null, null, false
         );
+        message.cursorTool = tool;
+        return message;
     }
     // 커서 위치 전달
-    public static Message cursorApply(String userName, int x, int y) {
-        return new Message(
+    public static Message cursorApply(String userName, int x, int y, String tool) {
+        Message message = new Message(
             Type.CURSOR_APPLY, userName, null, false, null,
             null, null, x, y, null, null,
             null, null, false
         );
+        message.cursorTool = tool;
+        return message;
     }
     // 채팅
     public static Message chat(

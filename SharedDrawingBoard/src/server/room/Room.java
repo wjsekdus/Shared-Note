@@ -27,6 +27,15 @@ public class Room {
 
     // 현재 방장으로 지정된 클라이언트
     private ClientConnection owner;
+    private common.BoardBackground background = common.BoardBackground.PLAIN;
+
+    public common.BoardBackground getBackground() { return background; }
+
+    public boolean setBackground(ClientConnection sender, common.BoardBackground next) {
+        if (sender == null || sender != owner || next == null || next == background) return false;
+        background = next;
+        return true;
+    }
 
     // 현재 방에 참여한 클라이언트 목록
     private final List<ClientConnection> clients = new ArrayList<>();

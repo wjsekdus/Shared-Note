@@ -32,6 +32,7 @@ public class ServerMessageDispatcher {
         register(new RedoHandler());
         register(new SetRuleHandler());
         register(new SetDrawPermissionHandler());
+        register(new SetBackgroundHandler());
         register(new CursorMoveHandler());
         register(new ChatHandler());
         register(new TransferOwnerHandler());

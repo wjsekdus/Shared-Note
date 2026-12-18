@@ -502,6 +502,15 @@ src
  - support.Transform은 회전과 배율, 역좌표 변환을 담당한다. CellLines는 여러 줄 내용을 그린다.
  - 객체 데이터 뒤에 변환/서식 정보가 추가되므로 모든 클라이언트를 함께 업데이트한다.
 
+ [방 바탕 및 공유 커서]
+ - 바탕은 방 설정이며 그림 Undo 대상에서 제외한다. 기본은 무지, 줄노트/모눈종이/도트/칠판 지원.
+ - 방장만 SET_BACKGROUND 요청 가능. Room에서 발신자 권한을 검사하고 BACKGROUND_CHANGED로
+   방 전체와 새 입장자에게 전달한다. Message 및 INPUT_FILTER에 BoardBackground를 추가했다.
+ - MainFrame은 상단 도구와 바탕 메뉴, CanvasPanel은 화면 이동에 맞춘 바탕과 원격 커서를 그린다.
+ - CURSOR_MOVE/APPLY의 cursorTool은 Feature.getObjectType() 값이다. ToolIcons가 도구와 커서에
+   동일한 Lucide PNG를 제공한다. 출처 https://lucide.dev/icons 및 src/client/ui/icons/LICENSE.txt.
+ - Eclipse에서 src의 아이콘 리소스도 함께 빌드한다. 서버와 클라이언트 모두 새 버전으로 실행한다.
+
  항목                       상태        비고
  기본 아키텍처              완료        10주차. 테스트 기능으로 검증
  Undo/Redo (객체 추가)      완료        서버 공용 스택, 누가 했든 최근 작업부터
